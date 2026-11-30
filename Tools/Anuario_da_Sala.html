@@ -116,6 +116,10 @@ dialog::backdrop{background:rgba(10,14,25,.55)}
 .edit.zoomed{grid-template-columns:minmax(0,1fr) minmax(380px,640px)}.zbar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}.zbar b{font-variant-numeric:tabular-nums}.hintp{margin:0 0 2px}
 @media (max-width:980px){.edit,.edit.zoomed{grid-template-columns:minmax(0,1fr)}.prev{position:static;max-height:none;flex-direction:row;overflow-x:auto}.prev .pgwrap{flex:0 0 200px}}
 @media (max-width:760px){.shell{flex-direction:column}.side{width:100%;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);flex:none}.side h6{display:none}.nav{width:auto;white-space:nowrap}}
+.photomenu{position:fixed;z-index:80;display:flex;flex-direction:column;gap:4px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(10,14,25,.35)}
+.photomenu button{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 14px;font-weight:800;white-space:nowrap}
+.photomenu button:first-child{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+[data-photo]{cursor:pointer}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <div class="app">
@@ -127,6 +131,8 @@ dialog::backdrop{background:rgba(10,14,25,.55)}
     <div class="top-actions">
       <span class="save-state" id="saveState"></span>
       <button class="btn" data-act="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Definições</button>
+      <button class="btn" data-act="importfile" title="Abrir um projeto exportado em HTML (ou uma configuração JSON)">Importar</button>
+      <button class="btn" data-act="exporthtml" title="Guardar o projeto completo, com fotos, para continuar noutro dispositivo">Exportar HTML</button>
       <button class="btn primary" data-act="export"><svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>Exportar PDF</button>
     </div>
   </header>
@@ -147,10 +153,90 @@ dialog::backdrop{background:rgba(10,14,25,.55)}
 <div id="overlay"><div id="overlayMsg">Larga as fotos aqui</div></div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <input type="file" id="fileIn" accept="image/*" multiple hidden>
+<input type="file" id="projIn" accept=".html,.htm,.json,text/html,application/json" hidden>
+<dialog id="askDlg"></dialog>
 <dialog id="settingsDlg"></dialog>
 <dialog id="exportDlg"></dialog>
-<script>
+<script id="app">
 'use strict';
+/* ---------- ficheiro HTML portátil (continuar noutro dispositivo) ---------- */
+/* Cada bloco de dados fica numa única linha, para a importação poder ler ficheiros grandes aos poucos. */
+const DATA_OPEN = '<script type="application/json" data-portable="';
+function takeEmbedded(){
+  const out = {project:null, photos:[]};
+  document.querySelectorAll('script[data-portable]').forEach(el=>{
+    try{ const o = JSON.parse(el.textContent); if(el.dataset.portable==='project') out.project = o; else out.photos.push(o); }catch(e){}
+    el.remove();
+  });
+  return out.project ? out : null;
+}
+const EMBEDDED = takeEmbedded();
+/* cópia da própria ferramenta, tirada antes de a página ser alterada */
+const APP_HTML = '<!doctype html>\n' + document.documentElement.outerHTML;
+const dataLine = (kind, obj) => DATA_OPEN + kind + '">' + JSON.stringify(obj).replace(/</g,'\\u003c') + '<\/script>\n';
+function buildPortable(lines){
+  const i = APP_HTML.indexOf('<script id="app">');
+  return new Blob([APP_HTML.slice(0,i), '\n', ...lines, APP_HTML.slice(i)], {type:'text/html'});
+}
+async function readPortable(file){
+  const out = {project:null, photos:[]}, dec = new TextDecoder(), rd = file.stream().getReader();
+  let pending = [];
+  const take = line => {
+    if(!line.startsWith(DATA_OPEN)) return;
+    const a = DATA_OPEN.length, q = line.indexOf('">', a), z = line.lastIndexOf('<\/script>');
+    if(q<0 || z<0) return;
+    const o = JSON.parse(line.slice(q+2, z));
+    if(line.slice(a,q)==='project') out.project = o; else out.photos.push(o);
+  };
+  for(;;){
+    const {done, value} = await rd.read();
+    const chunk = done ? dec.decode() : dec.decode(value, {stream:true});
+    let from = 0, nl;
+    while((nl = chunk.indexOf('\n', from)) >= 0){ pending.push(chunk.slice(from, nl)); take(pending.join('')); pending = []; from = nl+1; }
+    pending.push(chunk.slice(from));
+    if(done) break;
+  }
+  take(pending.join(''));
+  return out.project ? out : null;
+}
+const blobToDataURL = blob => new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=()=>rej(r.error); r.readAsDataURL(blob); });
+function dataURLToBlob(u){
+  const c = u.indexOf(','), bin = atob(u.slice(c+1)), a = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) a[i] = bin.charCodeAt(i);
+  return new Blob([a], {type:u.slice(5, u.indexOf(';'))});
+}
+/* fotos muito grandes (ou em formatos que nem todos os browsers abrem) são reduzidas na cópia exportada: máx. 3600 px */
+async function portableBlob(blob){
+  const web = /^image\/(jpeg|png|webp|gif)$/.test(blob.type);
+  if(web && blob.size <= 2500000) return blob;
+  try{
+    const bmp = await createImageBitmap(blob, {imageOrientation:'from-image'});
+    const k = Math.min(1, 3600/Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+    c.width = Math.round(bmp.width*k); c.height = Math.round(bmp.height*k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.imageSmoothingQuality = 'high'; x.drawImage(bmp,0,0,c.width,c.height); bmp.close();
+    const out = await new Promise(r=>c.toBlob(r,'image/jpeg',.9));
+    return out && (!web || out.size < blob.size) ? out : blob;
+  }catch(e){ return blob; }
+}
+
+/* ---------- menu "Trocar fotografia" ---------- */
+let photoMenu = null;
+function closePhotoMenu(){ photoMenu?.remove(); photoMenu = null; }
+function showPhotoMenu(x, y, actions){
+  closePhotoMenu();
+  const m = document.createElement('div'); m.className = 'photomenu';
+  actions.forEach(([label, fn])=>{
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    b.onclick = e => { e.stopPropagation(); closePhotoMenu(); fn(); };
+    m.append(b);
+  });
+  document.body.append(m); photoMenu = m;
+  m.style.left = Math.max(8, Math.min(x - m.offsetWidth/2, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = Math.max(8, Math.min(y + 10, innerHeight - m.offsetHeight - 8)) + 'px';
+}
+document.addEventListener('pointerdown', e=>{ if(photoMenu && !photoMenu.contains(e.target)) closePhotoMenu(); }, true);
+document.addEventListener('scroll', ()=>closePhotoMenu(), true);
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && photoMenu){ closePhotoMenu(); e.stopImmediatePropagation(); } }, true);
 /* ---------- utilidades ---------- */
 const $ = (s, r=document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -450,7 +536,7 @@ function placeholder(R,x,y,w,h,r,circle){
 /* ---------- contexto de página ---------- */
 function makeCtx(canvas,k,bleedU,gutter){
   const fmt=FORMATS[P.page.format], dW=fmt.dw, dH=dW*fmt.h/fmt.w, bindU=P.page.binding*(dW/fmt.w), m=+P.page.margin;
-  const R={ctx:canvas.getContext('2d'),k,W:dW,H:dH,bleedU,m,
+  const R={ctx:canvas.getContext('2d'),hits:[],k,W:dW,H:dH,bleedU,m,
     mL:m+(gutter==='left'?bindU:0), mR:m+(gutter==='right'?bindU:0), mT:m};
   R.cw=R.W-R.mL-R.mR; R.bot=P.page.numbers ? R.H-19 : R.H-m; R.land=R.W>R.H*1.1;
   return R;
@@ -484,6 +570,7 @@ function drawPhotoCell(R,p,bmp,x,y,w,h,capH){
   const c=R.ctx, st=P.photos.frame, pol=st==='polaroid', pad=pol?2.4:0;
   const showD=showDateFor(p), cap=(p.caption||'').trim();
   const photoH=h-capH-(pol?pad*2:0), photoW=w-pad*2;
+  if(bmp) R.hits.push({id:p.id,x:x+pad,y:y+pad,w:photoW,h:photoH});
   c.save();
   if(pol){
     const rot=(seeded(p.id)-.5)*2.6*Math.PI/180; c.translate(x+w/2,y+h/2); c.rotate(rot); c.translate(-(x+w/2),-(y+h/2));
@@ -530,7 +617,7 @@ function drawFicha(R,d,imgs){
   const circle=P.photos.frame==='circle'; const rad=P.photos.frame==='square'?0:P.photos.radius+2;
   const drawBox=(x,y,w,h)=>{
     if(P.photos.shadow){ shadowOn(R,3,1); c.fillStyle=P.colors.frame; if(circle){c.beginPath();c.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,7);}else rrect(c,x,y,w,h,rad); c.fill(); shadowOff(R); }
-    if(bmp) drawImageFit(R,bmp,x,y,w,h,'cover',rad,circle?'circle':null); else placeholder(R,x,y,w,h,rad,circle);
+    if(bmp){ drawImageFit(R,bmp,x,y,w,h,'cover',rad,circle?'circle':null); R.hits.push({id:p.id,x,y,w,h}); } else placeholder(R,x,y,w,h,rad,circle);
   };
   const drawName=(x,y,w,al)=>{ const s=fitFont(c,it.name||'Nome',w,12,6,fTitle); c.font=fTitle(s); lineText(c,it.name||'Nome',al==='center'?x+w/2:x,y,P.colors.accent,al); };
   const drawFields=(x,y,w,rowH)=>{
@@ -593,7 +680,7 @@ function drawContacts(R,d,imgs){
     let ph=Math.min(rowH-5,62), pw=Math.min(circle?ph:ph*.76,R.cw*.3); ph=Math.min(ph,circle?pw:pw/.76);
     const x=left?R.mL:R.mL+R.cw-pw, y=y0+n*rowH+(rowH-ph)/2, bmp=it.photoId?imgs[it.photoId]:null;
     if(bmp && P.photos.shadow){ shadowOn(R); c.fillStyle=P.colors.frame; if(circle){ c.beginPath(); c.ellipse(x+pw/2,y+ph/2,pw/2,ph/2,0,0,7); } else rrect(c,x,y,pw,ph,rad); c.fill(); shadowOff(R); }
-    if(bmp) drawImageFit(R,bmp,x,y,pw,ph,'cover',rad,circle?'circle':null); else placeholder(R,x,y,pw,ph,rad,circle);
+    if(bmp){ drawImageFit(R,bmp,x,y,pw,ph,'cover',rad,circle?'circle':null); R.hits.push({id:it.photoId,x,y,w:pw,h:ph}); } else placeholder(R,x,y,pw,ph,rad,circle);
     const parts=[it.name||'Nome',fmtBirth(it.birth),fmtPhone(it.phone)].filter(Boolean);
     const tg=6, avail=R.cw-pw-tg;
     let size=5.4, icon, sp, widths, total;
@@ -640,6 +727,7 @@ function drawCover(R,d,imgs){
   const c=R.ctx, cv=P.cover, st=cv.style, bm=cv.photoId?imgs[cv.photoId]:null, cx=R.mL+R.cw/2;
   const full=st==='full' && bm; const fg=full?'#FFFFFF':P.colors.coverText;
   if(full){
+    R.hits.push({id:cv.photoId,x:0,y:0,w:R.W,h:R.H});
     c.save(); c.beginPath(); c.rect(-R.bleedU,-R.bleedU,R.W+2*R.bleedU,R.H+2*R.bleedU); c.clip();
     const s=Math.max((R.W+2*R.bleedU)/bm.width,(R.H+2*R.bleedU)/bm.height), dw=bm.width*s, dh=bm.height*s;
     c.drawImage(bm,(R.W-dw)/2,(R.H-dh)*.35,dw,dh); c.restore();
@@ -656,6 +744,7 @@ function drawCover(R,d,imgs){
       const circ=st==='circle', bw=circ?Math.min(R.cw*.78,R.H*.4):R.cw*.84, bh=circ?bw:Math.min(R.H*.42,bw*1.05), by=R.mT+20;
       if(R.land){ /* horizontal: foto à esquerda */ }
       if(P.photos.shadow){ shadowOn(R,4,1.4); c.fillStyle='#fff'; if(circ){c.beginPath();c.ellipse(cx,by+bh/2,bw/2,bh/2,0,0,7);}else rrect(c,cx-bw/2,by,bw,bh,P.photos.radius+3); c.fill(); shadowOff(R); }
+      if(bm) R.hits.push({id:cv.photoId,x:cx-bw/2,y:by,w:bw,h:bh});
       if(bm) drawImageFit(R,bm,cx-bw/2,by,bw,bh,'cover',P.photos.radius+3,circ?'circle':null); else placeholder(R,cx-bw/2,by,bw,bh,P.photos.radius+3,circ);
       var ty=by+bh+20;
     }
@@ -713,7 +802,8 @@ async function renderPage(d,{pxW,bleedMm=0,gutter='none',getImg}){
     else if(d.kind==='contacts') drawContacts(R,d,imgs);
     drawPageNumber(R,d.n);
   }
-  if(d.kind!=='cover' && d.kind!=='back' && d.kind!=='divider' && d.kind!=='blank') {}
+  /* posição de cada foto em fração do canvas, para o clique "Trocar fotografia" */
+  cv._hits=R.hits.map(h=>({id:h.id, x:(bleedPx+h.x*k)/cv.width, y:(bleedPx+h.y*k)/cv.height, w:h.w*k/cv.width, h:h.h*k/cv.height}));
   return cv;
 }
 /* ---------- helpers de formulário ---------- */
@@ -740,7 +830,7 @@ function renderSide(){
 function photoGrid(list){
   if(!list.length) return '<p class="empty">Ainda sem fotos. Arrasta ficheiros para aqui.</p>';
   const secOpts = P.sections.map(s=>`<option value="${s.id}">${esc(s.title)}</option>`).join('');
-  return `<div class="photos">${list.map(p=>`<div class="ph"><div class="im"><img src="${p.thumbUrl}" alt="${esc(p.name)}"><button class="x" data-act="delphoto" data-id="${p.id}" aria-label="Remover foto">×</button></div>
+  return `<div class="photos">${list.map(p=>`<div class="ph"><div class="im"><img src="${p.thumbUrl}" alt="${esc(p.name)}" data-photo="${p.id}" title="Trocar fotografia"><button class="x" data-act="delphoto" data-id="${p.id}" aria-label="Remover foto">×</button></div>
     <div class="bd">
       <input type="date" value="${dayStr(p.date)}" ${attrs('ph.'+p.id+'.date',true,'date')} aria-label="Data da foto">
       ${p.date==null?'<span class="nodate">Sem data</span>':(p.dateEstimated?'<span class="nodate">Data estimada pelo ficheiro</span>':'')}
@@ -778,7 +868,7 @@ function edDedic(s){
 }
 function edFicha(s){
   const items=s.items.map((it,i)=>{ const p=it.photoId&&photos.get(it.photoId);
-    return `<div class="ficha"><button class="pic" data-drop="item:${s.id}:${it.id}" data-act="pick" data-target="item:${s.id}:${it.id}">${p?`<img src="${p.thumbUrl}" alt="">`:'Largar ou escolher foto'}</button>
+    return `<div class="ficha"><button class="pic" data-drop="item:${s.id}:${it.id}" data-act="pick" data-target="item:${s.id}:${it.id}" ${p?`data-photo="${p.id}" title="Trocar fotografia"`:''}>${p?`<img src="${p.thumbUrl}" alt="">`:'Largar ou escolher foto'}</button>
     <div class="stack" style="gap:8px">${inp('Nome','s.'+s.id+'.i.'+it.id+'.name',it.name)}
     ${s.fields.map((f,fi)=>inp(f||'(sem nome)','s.'+s.id+'.i.'+it.id+'.answers.'+fi,(it.answers||{})[fi]||'')).join('')}
     <div class="row"><button class="btn sm" data-act="itemup" data-sec="${s.id}" data-id="${it.id}" ${i===0?'disabled':''}>Subir</button><button class="btn sm" data-act="itemdown" data-sec="${s.id}" data-id="${it.id}" ${i===s.items.length-1?'disabled':''}>Descer</button><button class="btn sm danger" data-act="itemdel" data-sec="${s.id}" data-id="${it.id}">Remover ficha</button></div></div></div>`; }).join('');
@@ -792,7 +882,7 @@ function edFicha(s){
 }
 function edContacts(s){
   const items=s.items.map((it,i)=>{ const p=it.photoId&&photos.get(it.photoId), k='s.'+s.id+'.i.'+it.id;
-    return `<div class="ficha"><button class="pic" data-drop="item:${s.id}:${it.id}" data-act="pick" data-target="item:${s.id}:${it.id}">${p?`<img src="${p.thumbUrl}" alt="">`:'Largar ou escolher foto'}</button>
+    return `<div class="ficha"><button class="pic" data-drop="item:${s.id}:${it.id}" data-act="pick" data-target="item:${s.id}:${it.id}" ${p?`data-photo="${p.id}" title="Trocar fotografia"`:''}>${p?`<img src="${p.thumbUrl}" alt="">`:'Largar ou escolher foto'}</button>
     <div class="stack" style="gap:8px">${inp('Nome',k+'.name',it.name)}
     <div class="row">${inp('Data de nascimento',k+'.birth',it.birth||'',{type:'date'})}${inp('Telefone',k+'.phone',it.phone||'',{type:'tel'})}</div>
     <div class="row"><button class="btn sm" data-act="itemup" data-sec="${s.id}" data-id="${it.id}" ${i===0?'disabled':''}>Subir</button><button class="btn sm" data-act="itemdown" data-sec="${s.id}" data-id="${it.id}" ${i===s.items.length-1?'disabled':''}>Descer</button><button class="btn sm danger" data-act="itemdel" data-sec="${s.id}" data-id="${it.id}">Remover criança</button></div></div></div>`; }).join('');
@@ -811,7 +901,7 @@ function edCover(){
     <div class="row">${inp('Subtítulo (nome da sala)','cover.subtitle',cv.subtitle)}${inp('Linha final (educadora, ano…)','cover.line',cv.line)}</div>
     <div class="row">${sel('Estilo da capa','cover.style',cv.style,[['framed','Foto com moldura'],['circle','Foto em círculo'],['full','Foto de página inteira'],['none','Só texto']],true)}${col('Cor de fundo','colors.coverBg',P.colors.coverBg)}${col('Cor do texto','colors.coverText',P.colors.coverText)}</div>
     <h3 class="h3">Foto da capa</h3>
-    <div class="row" style="align-items:center"><button class="ficha pic" style="width:140px;height:100px;display:grid" data-drop="cover" data-act="pick" data-target="cover">${p?`<img src="${p.thumbUrl}" alt="">`:'Largar ou escolher foto'}</button>${p?'<button class="btn sm danger" data-act="coverclear">Remover foto</button>':''}</div></div>`;
+    <div class="row" style="align-items:center"><button class="ficha pic" style="width:140px;height:100px;display:grid" data-drop="cover" data-act="pick" data-target="cover" ${p?`data-photo="${p.id}" title="Trocar fotografia"`:''}>${p?`<img src="${p.thumbUrl}" alt="">`:'Largar ou escolher foto'}</button>${p?'<button class="btn sm danger" data-act="coverclear">Remover foto</button>':''}</div></div>`;
 }
 function edBack(){
   const b=P.back;
@@ -932,11 +1022,22 @@ function removePhoto(id){
   if(persistOK){ DB.del('photos',id).catch(()=>{}); DB.del('blobs',id).catch(()=>{}); }
   saveMeta();
 }
+/* troca a imagem mantendo o lugar, a legenda e as opções; a data só muda se a foto nova tiver data própria */
+async function swapPhoto(oldId,file){
+  const old=photos.get(oldId); if(!old) return;
+  let p; try{ p=await ingestFile(file,old.secId); }catch(e){ toast('Formato não suportado pelo browser. Converte para JPG.',6000); return; }
+  Object.assign(p,{secId:old.secId, caption:old.caption, showDate:old.showDate, seq:old.seq});
+  if(p.date==null || p.dateEstimated){ p.date=old.date; p.dateEstimated=old.dateEstimated; }
+  if(P.cover.photoId===oldId) P.cover.photoId=p.id;
+  P.sections.forEach(s=>s.items.forEach(it=>{ if(it.photoId===oldId) it.photoId=p.id; }));
+  savePhotoMeta(p); removePhoto(oldId); toast('Fotografia trocada.',2000);
+}
 const nameFromFile = n => n.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').replace(/\s+/g,' ').trim();
 async function handleFiles(target, files){
   if(!files.length) return;
   const [kind,a,b]=target.split(':');
-  if(kind==='cover'){ const [p]=await addFiles(files.slice(0,1),null); if(p){ if(P.cover.photoId) removePhoto(P.cover.photoId); P.cover.photoId=p.id; } }
+  if(kind==='swap'){ await swapPhoto(a,files[0]); }
+  else if(kind==='cover'){ const [p]=await addFiles(files.slice(0,1),null); if(p){ if(P.cover.photoId) removePhoto(P.cover.photoId); P.cover.photoId=p.id; } }
   else if(kind==='item'){ const s=secById(a), it=s?.items.find(i=>i.id===b); const [p]=await addFiles(files.slice(0,1),null); if(p&&it){ if(it.photoId) removePhoto(it.photoId); it.photoId=p.id; } }
   else if(kind==='sec'){
     const s=secById(a); if(!s) return;
@@ -964,8 +1065,27 @@ window.addEventListener('paste',async e=>{ if(e.target.closest?.('input,textarea
 
 /* ---------- cliques ---------- */
 const armed = new Set();
+function openFromCanvas(cv){
+  const inPrev=!!cv.closest('#secPrev'); zoom={i:+cv.dataset.i||0};
+  if(inPrev) renderSecPreview(); else { active=cv.dataset.go; setTab('edit'); renderAll(); }
+}
+function hitAt(cv,e){
+  const r=cv.getBoundingClientRect(), x=(e.clientX-r.left)/r.width, y=(e.clientY-r.top)/r.height;
+  return [...(cv._hits||[])].reverse().find(h=>x>=h.x && x<=h.x+h.w && y>=h.y && y<=h.y+h.h);
+}
+const swapAction = id => ['Trocar fotografia', ()=>{ pendingTarget='swap:'+id; $('#fileIn').click(); }];
+document.addEventListener('mousemove',e=>{
+  const cv=e.target.closest?.('canvas'); if(!cv?._hits) return;
+  cv.style.cursor = hitAt(cv,e) ? 'pointer' : (cv.dataset.go ? 'zoom-in' : 'default');
+});
 document.addEventListener('click',async e=>{
-  const cvGo=e.target.closest('canvas[data-go]'); if(cvGo){ const inPrev=!!cvGo.closest('#secPrev'); zoom={i:+cvGo.dataset.i||0}; if(inPrev){ renderSecPreview(); } else { active=cvGo.dataset.go; setTab('edit'); renderAll(); } return; }
+  const cvAny=e.target.closest('canvas');
+  if(cvAny?._hits){
+    const hit=hitAt(cvAny,e);
+    if(hit){ const acts=[swapAction(hit.id)]; if(cvAny.dataset.go) acts.push([cvAny.closest('#secPrev')?'Ampliar página':'Abrir página', ()=>openFromCanvas(cvAny)]); showPhotoMenu(e.clientX,e.clientY,acts); return; }
+  }
+  const cvGo=e.target.closest('canvas[data-go]'); if(cvGo){ openFromCanvas(cvGo); return; }
+  const ph=e.target.closest('[data-photo]'); if(ph){ showPhotoMenu(e.clientX,e.clientY,[swapAction(ph.dataset.photo)]); return; }
   const tabBtn=e.target.closest('[data-tab]'); if(tabBtn){ setTab(tabBtn.dataset.tab); return; }
   const el=e.target.closest('[data-act]'); if(!el) return;
   const a=el.dataset.act, id=el.dataset.id, s=secById(id||active);
@@ -977,6 +1097,8 @@ document.addEventListener('click',async e=>{
     case 'zclose': zoom=null; $('#editView').classList.remove('zoomed'); renderSecPreview(); break;
     case 'settings': openSettings(); break;
     case 'export': openExport(); break;
+    case 'exporthtml': exportHtml(el); break;
+    case 'importfile': $('#projIn').click(); break;
     case 'pick': pendingTarget=el.dataset.target; $('#fileIn').click(); break;
     case 'bookmode': bookMode=el.dataset.v; renderBook(); break;
     case 'addsec': { const t=el.dataset.type; const ns=t==='contacts'?mkContacts():mkSection(t,'Nova secção','Escreve aqui o enunciado.',t==='ficha'?{fields:['Idade','Brincadeira favorita']}:{}); P.sections.push(ns); active=ns.id; saveMeta(); renderAll(); document.querySelector('#side details')?.removeAttribute('open'); break; }
@@ -1008,6 +1130,86 @@ async function saveFile(filename, blob){
   setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },5000); return {status:'saved'};
 }
 const slug = s => (s||'anuario').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/gi,'-').replace(/^-|-$/g,'').toLowerCase() || 'anuario';
+
+/* ---------- exportar e importar o projeto completo ---------- */
+async function exportHtml(btn){
+  btn.disabled=true;
+  try{
+    const list=[...photos.values()], lines=[dataLine('project',{app:'anuario', exportId:uid(), savedAt:Date.now(), project:P})];
+    for(let i=0;i<list.length;i++){
+      setSaveState(`A preparar o ficheiro ${i+1}/${list.length}…`);
+      lines.push(dataLine('photo',{...photoRecord(list[i]), data:await blobToDataURL(await portableBlob(list[i].blob))}));
+    }
+    const blob=buildPortable(lines), day=dayStr(Date.now());
+    await saveFile(`${slug(P.name)}-${day}.html`, blob);
+    toast(`Projeto exportado (${(blob.size/1048576).toFixed(1)} MB). No outro dispositivo usa "Importar" ou abre o próprio ficheiro.`,7000);
+  }catch(err){ if(err?.code!=='declined'){ console.error(err); toast('Não foi possível exportar o projeto.',6000); } }
+  btn.disabled=false; setSaveState(persistOK?'Guardado neste browser':'Sem gravação automática');
+}
+function ask(message, ok, cancel){
+  return new Promise(res=>{
+    const d=$('#askDlg');
+    d.innerHTML=`<div class="db"><p style="margin:0">${esc(message)}</p></div><div class="df"><button class="btn" value="no">${esc(cancel)}</button><button class="btn primary" value="yes">${esc(ok)}</button></div>`;
+    let answer=false;
+    d.onclick=e=>{ const b=e.target.closest('button[value]'); if(b){ answer=b.value==='yes'; d.close(); } };
+    d.onclose=()=>res(answer);
+    d.showModal();
+  });
+}
+const hasWork = () => photos.size>0 || JSON.stringify(stripIds(P))!==JSON.stringify(stripIds(defaultProject()));
+const stripIds = pr => JSON.parse(JSON.stringify(pr,(k,v)=>k==='id'?undefined:v));
+/* substitui o projeto atual pelo importado; as fotos são preparadas antes de se apagar o que existe */
+async function applyPortable(data){
+  const incoming=[]; let failed=0;
+  for(let i=0;i<data.photos.length;i++){
+    setSaveState(`A importar fotos ${i+1}/${data.photos.length}…`);
+    const {data:url,...rec}=data.photos[i];
+    try{
+      const blob=dataURLToBlob(url), bmp=await decode(blob);
+      const prevC=scaleBitmapToCanvas(bmp,1000), thumbC=scaleBitmapToCanvas(prevC,260), size={w:bmp.width,h:bmp.height}; bmp.close();
+      incoming.push({...rec, ...size, blob, prevBlob:await toBlob(prevC,.86), thumbBlob:await toBlob(thumbC,.8), prev:await createImageBitmap(prevC)});
+    }catch(e){ failed++; }
+  }
+  for(const id of [...photos.keys()]) removePhoto(id);
+  P=upgradeProject(data.project.project); persistOK=!!DB.db; seqCounter=0;
+  for(const p of incoming){
+    p.thumbUrl=URL.createObjectURL(p.thumbBlob); photos.set(p.id,p); seqCounter=Math.max(seqCounter,p.seq||0);
+    if(persistOK){ try{ await DB.put('blobs',{id:p.id,blob:p.blob,prevBlob:p.prevBlob,thumbBlob:p.thumbBlob}); await DB.put('photos',photoRecord(p)); }catch(e){ persistOK=false; } }
+  }
+  if(P.cover.photoId&&!photos.has(P.cover.photoId)) P.cover.photoId=null;
+  P.sections.forEach(s=>s.items.forEach(it=>{ if(it.photoId&&!photos.has(it.photoId)) it.photoId=null; }));
+  if(persistOK){ try{ await DB.put('meta',JSON.parse(JSON.stringify(P)),'project'); }catch(e){ persistOK=false; } }
+  active='cover'; zoom=null; $('#editView').classList.remove('zoomed'); $('#projName').value=P.name; document.title=P.name+' · Anuário';
+  setSaveState(persistOK?'Guardado neste browser':'Sem gravação automática'); renderAll();
+  toast(failed?`Projeto importado, mas ${failed} foto(s) não abriram neste browser.`:`Projeto importado (${incoming.length} fotos).`,6000);
+}
+const isAnuario = d => d?.project?.app==='anuario' && Array.isArray(d.project.project?.sections);
+$('#projIn').addEventListener('change',async e=>{
+  const f=e.target.files[0]; e.target.value=''; if(!f) return;
+  try{
+    if(/\.json$/i.test(f.name)){ await importConfig(f); return; }
+    const data=await readPortable(f);
+    if(!isAnuario(data)){ toast('Este ficheiro não é um projeto exportado do Anuário.',6000); return; }
+    if(hasWork() && !await ask('Importar este projeto substitui o que está neste browser (textos e fotos).','Substituir','Cancelar')) return;
+    await applyPortable(data);
+  }catch(err){ console.error(err); toast('Não foi possível importar este ficheiro.',6000); }
+});
+async function importConfig(file){
+  const o=JSON.parse(await file.text()); if(!Array.isArray(o.sections)) throw new Error('formato');
+  P=upgradeProject(o);
+  if(P.cover.photoId&&!photos.has(P.cover.photoId)) P.cover.photoId=null;
+  P.sections.forEach(s=>s.items.forEach(it=>{ if(it.photoId&&!photos.has(it.photoId)) it.photoId=null; }));
+  active='cover'; saveMeta(); $('#projName').value=P.name; renderAll(); toast('Configuração importada.');
+}
+/* ficheiro exportado aberto diretamente: carrega os dados (só pergunta se já houver trabalho neste browser) */
+async function openEmbedded(){
+  if(!isAnuario(EMBEDDED)) return;
+  const id=EMBEDDED.project.exportId;
+  if(persistOK && await DB.get('meta','importedId')===id) return;
+  const when=new Date(EMBEDDED.project.savedAt).toLocaleString('pt-PT');
+  if(!hasWork() || await ask(`Este ficheiro traz um projeto exportado em ${when}. Queres substituir o que está guardado neste browser?`,'Abrir o do ficheiro','Manter o atual')) await applyPortable(EMBEDDED);
+  if(persistOK) await DB.put('meta',id,'importedId').catch(()=>{});
+}
 
 /* ---------- definições ---------- */
 function openSettings(){
@@ -1174,6 +1376,7 @@ document.addEventListener('click',async e=>{
   if(P.sections.length && !secById(active) && active!=='cover' && active!=='back') active='cover';
   renderAll();
   document.fonts?.ready?.then(()=>schedulePreview());
+  if(EMBEDDED) await openEmbedded();
 })();
 </script>
 

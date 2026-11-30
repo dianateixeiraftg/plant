@@ -242,7 +242,7 @@
 
   @media print{
     body{background:#fff;}
-    .editor,.toolbar,.modal-overlay,.toast{display:none !important;}
+    .editor,.toolbar,.modal-overlay,.toast,.photomenu{display:none !important;}
     .app{display:block;}
     .stage{height:auto;display:block;}
     .pages{padding:0;gap:0;background:none;overflow:visible;display:block;}
@@ -264,6 +264,11 @@
     .colegas-page{grid-template-rows:none;grid-auto-rows:calc(110vw / var(--cols,1));}
     .foto-grupo-img{height:110vw;}
   }
+
+  /* ---------- Trocar fotografia ---------- */
+  img[data-slot]{cursor:pointer;}
+  .photomenu{position:fixed;z-index:400;display:flex;flex-direction:column;gap:4px;padding:6px;background:#fff;border:2px solid var(--ink);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.35);}
+  .photomenu button{border:2px solid var(--ink);background:var(--m-btn);color:var(--m-btn-text);border-radius:999px;padding:8px 16px;font-weight:700;font-size:.85rem;white-space:nowrap;}
 
   /* ---------- Drag & drop de fotos ---------- */
   .photo-drop.drag-over{border-color:var(--sky);background:#EAF3FA;border-style:solid;}
@@ -332,9 +337,10 @@
 
       <button id="btnPrint" class="filled" data-lbl="btn_print">🖨️ Exportar / Imprimir PDF</button>
       <button id="btnSave" data-lbl="btn_save">💾 Guardar progresso</button>
-      <button id="btnLoadTrigger" data-lbl="btn_load">📂 Abrir progresso</button>
+      <button id="btnLoadTrigger" data-lbl="btn_load">📂 Importar projeto</button>
+      <button id="btnHtml" data-lbl="btn_html">🌐 Exportar HTML</button>
       <button id="btnSettings" data-lbl="btn_settings">⚙️ Definições</button>
-      <input type="file" id="btnLoad" accept="application/json">
+      <input type="file" id="btnLoad" accept=".html,.htm,.json,text/html,application/json">
     </div>
 
     <div class="pages" id="pages"></div>
@@ -365,7 +371,86 @@
   </div>
 </div>
 
-<script>
+<script id="app">
+/* ---------- ficheiro HTML portátil (continuar noutro dispositivo) ---------- */
+/* Cada bloco de dados fica numa única linha, para a importação poder ler ficheiros grandes aos poucos. */
+const DATA_OPEN = '<script type="application/json" data-portable="';
+function takeEmbedded(){
+  const out = {project:null, photos:[]};
+  document.querySelectorAll('script[data-portable]').forEach(el=>{
+    try{ const o = JSON.parse(el.textContent); if(el.dataset.portable==='project') out.project = o; else out.photos.push(o); }catch(e){}
+    el.remove();
+  });
+  return out.project ? out : null;
+}
+const EMBEDDED = takeEmbedded();
+/* cópia da própria ferramenta, tirada antes de a página ser alterada */
+const APP_HTML = '<!doctype html>\n' + document.documentElement.outerHTML;
+const dataLine = (kind, obj) => DATA_OPEN + kind + '">' + JSON.stringify(obj).replace(/</g,'\\u003c') + '<\/script>\n';
+function buildPortable(lines){
+  const i = APP_HTML.indexOf('<script id="app">');
+  return new Blob([APP_HTML.slice(0,i), '\n', ...lines, APP_HTML.slice(i)], {type:'text/html'});
+}
+async function readPortable(file){
+  const out = {project:null, photos:[]}, dec = new TextDecoder(), rd = file.stream().getReader();
+  let pending = [];
+  const take = line => {
+    if(!line.startsWith(DATA_OPEN)) return;
+    const a = DATA_OPEN.length, q = line.indexOf('">', a), z = line.lastIndexOf('<\/script>');
+    if(q<0 || z<0) return;
+    const o = JSON.parse(line.slice(q+2, z));
+    if(line.slice(a,q)==='project') out.project = o; else out.photos.push(o);
+  };
+  for(;;){
+    const {done, value} = await rd.read();
+    const chunk = done ? dec.decode() : dec.decode(value, {stream:true});
+    let from = 0, nl;
+    while((nl = chunk.indexOf('\n', from)) >= 0){ pending.push(chunk.slice(from, nl)); take(pending.join('')); pending = []; from = nl+1; }
+    pending.push(chunk.slice(from));
+    if(done) break;
+  }
+  take(pending.join(''));
+  return out.project ? out : null;
+}
+const blobToDataURL = blob => new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=()=>rej(r.error); r.readAsDataURL(blob); });
+function dataURLToBlob(u){
+  const c = u.indexOf(','), bin = atob(u.slice(c+1)), a = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) a[i] = bin.charCodeAt(i);
+  return new Blob([a], {type:u.slice(5, u.indexOf(';'))});
+}
+/* fotos muito grandes (ou em formatos que nem todos os browsers abrem) são reduzidas na cópia exportada: máx. 3600 px */
+async function portableBlob(blob){
+  const web = /^image\/(jpeg|png|webp|gif)$/.test(blob.type);
+  if(web && blob.size <= 2500000) return blob;
+  try{
+    const bmp = await createImageBitmap(blob, {imageOrientation:'from-image'});
+    const k = Math.min(1, 3600/Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+    c.width = Math.round(bmp.width*k); c.height = Math.round(bmp.height*k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.imageSmoothingQuality = 'high'; x.drawImage(bmp,0,0,c.width,c.height); bmp.close();
+    const out = await new Promise(r=>c.toBlob(r,'image/jpeg',.9));
+    return out && (!web || out.size < blob.size) ? out : blob;
+  }catch(e){ return blob; }
+}
+
+/* ---------- menu "Trocar fotografia" ---------- */
+let photoMenu = null;
+function closePhotoMenu(){ photoMenu?.remove(); photoMenu = null; }
+function showPhotoMenu(x, y, actions){
+  closePhotoMenu();
+  const m = document.createElement('div'); m.className = 'photomenu';
+  actions.forEach(([label, fn])=>{
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    b.onclick = e => { e.stopPropagation(); closePhotoMenu(); fn(); };
+    m.append(b);
+  });
+  document.body.append(m); photoMenu = m;
+  m.style.left = Math.max(8, Math.min(x - m.offsetWidth/2, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = Math.max(8, Math.min(y + 10, innerHeight - m.offsetHeight - 8)) + 'px';
+}
+document.addEventListener('pointerdown', e=>{ if(photoMenu && !photoMenu.contains(e.target)) closePhotoMenu(); }, true);
+document.addEventListener('scroll', ()=>closePhotoMenu(), true);
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && photoMenu){ closePhotoMenu(); e.stopImmediatePropagation(); } }, true);
+
 /* =========================================================
    ESTADO
 ========================================================= */
@@ -440,7 +525,7 @@ function renderCapaPanel(){
     <h3>🏫 Página 3 — A Nossa Escola</h3>
     <div class="field"><label>Foto da fachada da escola</label>
       <div class="photo-drop">
-        <div class="thumb" id="thumb_escolaFoto">${state.escolaFoto?`<img src="${state.escolaFoto}" style="width:100%;height:100%;object-fit:cover;border-radius:6px">`:'sem foto'}</div>
+        <div class="thumb" id="thumb_escolaFoto">${state.escolaFoto?`<img src="${state.escolaFoto}"${slotAttr("escolaFoto")} style="width:100%;height:100%;object-fit:cover;border-radius:6px">`:'sem foto'}</div>
         <input type="file" accept="image/*" id="f_escolaFoto">
       </div>
     </div>
@@ -469,7 +554,7 @@ function renderFinalistaPanel(){
     <p class="hint">Este é o diploma individual. Para a <b>versão coletiva</b> podes deixar em branco ou pôr um texto genérico. Para cada <b>versão premium</b>, muda a foto e o nome, ativa "Premium" na barra de topo e exporta o PDF — repete para cada aluno.</p>
     <div class="field"><label>Foto do aluno finalista</label>
       <div class="photo-drop">
-        <div class="thumb" id="thumb_alunoFinal">${state.alunoFinalista.foto?`<img src="${state.alunoFinalista.foto}" style="width:100%;height:100%;object-fit:cover;border-radius:6px">`:'sem foto'}</div>
+        <div class="thumb" id="thumb_alunoFinal">${state.alunoFinalista.foto?`<img src="${state.alunoFinalista.foto}"${slotAttr("aluno")} style="width:100%;height:100%;object-fit:cover;border-radius:6px">`:'sem foto'}</div>
         <input type="file" accept="image/*" id="f_alunoFinalFoto">
       </div>
     </div>
@@ -498,7 +583,7 @@ function renderEquipaPanel(){
       <div class="card-top"><strong>${m.nome||"Nova pessoa"}</strong><button class="small-btn danger" data-remove="${m.id}">remover</button></div>
       <div class="field"><label>Foto</label>
         <div class="photo-drop">
-          <div class="thumb">${m.foto?`<img src="${m.foto}" style="width:100%;height:100%;object-fit:cover;border-radius:6px">`:'sem foto'}</div>
+          <div class="thumb">${m.foto?`<img src="${m.foto}"${slotAttr("equipa:"+m.id)} style="width:100%;height:100%;object-fit:cover;border-radius:6px">`:'sem foto'}</div>
           <input type="file" accept="image/*" data-foto="${m.id}">
         </div>
       </div>
@@ -555,7 +640,7 @@ function renderTurmaPanel(){
         <button class="small-btn danger" data-remover="1">remover</button></span></div>
       <div class="field"><label>Foto</label>
         <div class="photo-drop">
-          <div class="thumb">${a.foto?`<img src="${a.foto}" style="width:100%;height:100%;object-fit:cover;border-radius:6px">`:'sem foto'}</div>
+          <div class="thumb">${a.foto?`<img src="${a.foto}"${slotAttr("turma:"+a.id)} style="width:100%;height:100%;object-fit:cover;border-radius:6px">`:'sem foto'}</div>
           <input type="file" accept="image/*" data-foto="1">
         </div>
       </div>
@@ -619,7 +704,7 @@ function renderColegasPanel(){
       <div class="card-top"><strong>${c.nome||"Novo(a) colega"}</strong><button class="small-btn danger" data-remove="${c.id}">remover</button></div>
       <div class="field"><label>Foto</label>
         <div class="photo-drop">
-          <div class="thumb">${c.foto?`<img src="${c.foto}" style="width:100%;height:100%;object-fit:cover;border-radius:6px">`:'sem foto'}</div>
+          <div class="thumb">${c.foto?`<img src="${c.foto}"${slotAttr("colega:"+c.id)} style="width:100%;height:100%;object-fit:cover;border-radius:6px">`:'sem foto'}</div>
           <input type="file" accept="image/*" data-foto="${c.id}">
         </div>
       </div>
@@ -686,7 +771,7 @@ function renderGalleryThumbs(containerId, arrKey){
   if(!wrap) return;
   wrap.innerHTML = state[arrKey].map(ph=>`
     <div class="gt-item" data-id="${ph.id}">
-      <img src="${ph.src}" alt="">
+      <img src="${ph.src}" alt=""${slotAttr(arrKey+":"+ph.id)}>
       <div class="gt-meta">
         <input type="date" data-act="date" value="${attr(ph.date||"")}" title="Data da foto">
         <label class="gt-show"><input type="checkbox" data-act="show" ${ph.showDate!==false?"checked":""}> mostrar data no livro</label>
@@ -714,7 +799,7 @@ function renderDiaPanel(){
     ${galleryEditor("festas","fotosFestas","🎉 Página 9 — Momentos Festivos")}
     <h3>📷 Página 10 — A Grande Foto de Grupo</h3>
     <div class="photo-drop">
-      <div class="thumb" id="thumb_fotoGrupo">${state.fotoGrupo?`<img src="${state.fotoGrupo}" style="width:100%;height:100%;object-fit:cover;border-radius:6px">`:'sem foto'}</div>
+      <div class="thumb" id="thumb_fotoGrupo">${state.fotoGrupo?`<img src="${state.fotoGrupo}"${slotAttr("grupo")} style="width:100%;height:100%;object-fit:cover;border-radius:6px">`:'sem foto'}</div>
       <input type="file" accept="image/*" id="f_fotoGrupo">
     </div>
   `;
@@ -773,18 +858,19 @@ function paginaWrap(innerHtml, tag, num){
   return `<div class="pagina">${dotStrip(true)}${innerHtml}<div class="pg-num">${T("pg_label")} ${num}</div>${dotStrip(false)}</div>`;
 }
 
-function fotoOrPlaceholder(src, cls, placeholderText){
-  return src ? `<img class="${cls}" src="${src}">` : `<div class="${cls}">${placeholderText||'sem foto'}</div>`;
+const slotAttr = slot => slot ? ` data-slot="${slot}" title="Trocar fotografia"` : "";
+function fotoOrPlaceholder(src, cls, placeholderText, slot){
+  return src ? `<img class="${cls}" src="${src}"${slotAttr(slot)}>` : `<div class="${cls}">${placeholderText||'sem foto'}</div>`;
 }
 
-function galeriaGrid(arr, minSlots){
+function galeriaGrid(arr, minSlots, key){
   const slots = Math.max(arr.length, minSlots||6);
   let html = '<div class="galeria-grid">';
   for(let i=0;i<slots;i++){
     const ph = arr[i];
     if(ph){
       const d = (ph.showDate!==false && ph.date) ? fmtDate(ph.date) : "";
-      html += `<div class="g-item"><img src="${ph.src}">${d?`<span class="g-date">${d}</span>`:""}</div>`;
+      html += `<div class="g-item"><img src="${ph.src}"${slotAttr(key+":"+ph.id)}>${d?`<span class="g-date">${d}</span>`:""}</div>`;
     } else {
       html += `<div class="g-empty">${T("ph_photo")}</div>`;
     }
@@ -814,7 +900,7 @@ function paginaTurma(grupo, porPagina){
   const linhas = grupo.map((a,i)=>{
     const tel = String(a.telefone||"").trim();
     const partes = [esc(a.nome)||"Nome", fmtDate(a.nascimento), esc(/^\d{9}$/.test(tel) ? tel.replace(/(\d{3})(\d{3})(\d{3})/,"$1 $2 $3") : tel)].filter(Boolean);
-    const foto = `<td class="tt-foto-cel">${fotoOrPlaceholder(a.foto, "tt-foto", T("ph_photo"))}</td>`;
+    const foto = `<td class="tt-foto-cel">${fotoOrPlaceholder(a.foto, "tt-foto", T("ph_photo"), "turma:"+a.id)}</td>`;
     const texto = `<td class="tt-texto" colspan="2">${partes.map((x,k)=>`<span>${x}${k<partes.length-1?icone:""}</span>`).join(" ")}</td>`;
     return `<tr>${i%2===0 ? foto+texto : texto+foto}</tr>`;
   }).join("");
@@ -850,7 +936,7 @@ function render(){
   pages.push(paginaWrap(`
     <div class="diploma-wrap">
       <div class="diploma-frame">
-        ${fotoOrPlaceholder(state.alunoFinalista.foto, "aluno-foto-grande", T("dip_photo_ph"))}
+        ${fotoOrPlaceholder(state.alunoFinalista.foto, "aluno-foto-grande", T("dip_photo_ph"), "aluno")}
         <h2>${T("dip_title")}</h2>
         <div class="diploma-nome">${esc(state.alunoFinalista.nome) || T("dip_name_ph")}</div>
         <div class="diploma-sub">${T("dip_sub", v)}</div>
@@ -862,7 +948,7 @@ function render(){
   pages.push(paginaWrap(`
     <div class="escola-page">
       <h2 class="titulo-secao">${T("esc_title")}</h2>
-      ${fotoOrPlaceholder(state.escolaFoto, "escola-foto", T("esc_photo_ph"))}
+      ${fotoOrPlaceholder(state.escolaFoto, "escola-foto", T("esc_photo_ph"), "escolaFoto")}
       <div class="escola-morada">${esc(state.escola.morada) || T("esc_addr_ph")}</div>
       <div class="escola-msg">${esc(state.escola.diretorMsg) || T("esc_msg_ph")}<div class="assinatura">${T("esc_sign")}</div></div>
     </div>
@@ -875,7 +961,7 @@ function render(){
     <div class="equipa-grid">
       ${(state.equipa.length? state.equipa : [{},{},{}]).map(m=>`
         <div class="equipa-card">
-          ${fotoOrPlaceholder(m.foto, "equipa-foto", T("ph_photo"))}
+          ${fotoOrPlaceholder(m.foto, "equipa-foto", T("ph_photo"), "equipa:"+m.id)}
           <div class="eq-nome">${esc(m.nome)||T("eq_name_ph")}</div>
           <div class="eq-cargo">${esc(m.cargo)||T("eq_role_ph")}</div>
         </div>
@@ -899,7 +985,7 @@ function render(){
         <div class="colegas-page" style="--cols:${CL.perRow};--rows:${CL.rows}">
           ${g.map(c=>`
             <div class="colega-card"><div class="colega-in">
-              ${fotoOrPlaceholder(c.foto, "colega-foto", T("ph_photo"))}
+              ${fotoOrPlaceholder(c.foto, "colega-foto", T("ph_photo"), "colega:"+c.id)}
               <div class="colega-info">
                 <div class="col-nome">${esc(c.nome)||T("col_name_ph")}</div>
                 <div class="col-alcunha">${T("col_nick")}</div>
@@ -920,7 +1006,7 @@ function render(){
     pages.push(paginaWrap(`
       <h2 class="titulo-secao">${T("sala_title")}</h2>
       <p class="subtitulo-secao">${T("sala_sub")}</p>
-      ${galeriaGrid(c, 6)}
+      ${galeriaGrid(c, 6, "fotosSala")}
     `, tag("sala_title", " "+(i+1)), pageNum++));
   });
   /* ---- Recreio e visitas: 2 páginas ---- */
@@ -929,7 +1015,7 @@ function render(){
     pages.push(paginaWrap(`
       <h2 class="titulo-secao">${T("rec_title")}</h2>
       <p class="subtitulo-secao">${T("rec_sub")}</p>
-      ${galeriaGrid(c, 6)}
+      ${galeriaGrid(c, 6, "fotosRecreio")}
     `, tag("rec_title", " "+(i+1)), pageNum++));
   });
 
@@ -937,14 +1023,14 @@ function render(){
   pages.push(paginaWrap(`
     <h2 class="titulo-secao">${T("fest_title")}</h2>
     <p class="subtitulo-secao">${T("fest_sub")}</p>
-    ${galeriaGrid(state.fotosFestas, 6)}
+    ${galeriaGrid(state.fotosFestas, 6, "fotosFestas")}
   `, tag("fest_title"), pageNum++));
 
   /* ---- Foto de grupo ---- */
   pages.push(paginaWrap(`
     <div class="foto-grupo-page">
       <h2 class="titulo-secao">${T("grp_title")}</h2>
-      ${fotoOrPlaceholder(state.fotoGrupo, "foto-grupo-img", T("grp_ph"))}
+      ${fotoOrPlaceholder(state.fotoGrupo, "foto-grupo-img", T("grp_ph"), "grupo")}
     </div>
   `, tag("grp_title"), pageNum++));
 
@@ -990,20 +1076,93 @@ function bindToolbar(){
   };
 
   $("#btnLoadTrigger").onclick = ()=>$("#btnLoad").click();
-  $("#btnLoad").onchange = e=>{
-    const file = e.target.files[0]; if(!file) return;
-    const reader = new FileReader();
-    reader.onload = ()=>{
-      try{
-        const loaded = JSON.parse(reader.result);
-        state = Object.assign(state, {tabelaTurma: novaTabelaTurma()}, loaded);   // ficheiros antigos não têm a tabela
-        $("#modoSelect").value = state.modo || "coletiva";
-        normSettings(); normPhotos(); persistSettings(); applyColors(); applyLabels();
-        render(); renderAllPanels();
-      }catch(err){ alert("Não foi possível abrir este ficheiro."); }
-    };
-    reader.readAsText(file);
+  $("#btnHtml").onclick = exportarHtml;
+  $("#btnLoad").onchange = async e=>{
+    const file = e.target.files[0]; e.target.value = ""; if(!file) return;
+    try{
+      let loaded;
+      if(/\.json$/i.test(file.name)) loaded = JSON.parse(await file.text());
+      else {
+        const data = await readPortable(file);
+        if(data?.project.app !== "livro"){ alert("Este ficheiro não é um projeto exportado do Livro dos Finalistas."); return; }
+        loaded = estadoDoPortatil(data);
+      }
+      if(temConteudo() && !confirm("Importar este projeto substitui o que está aberto. Continuar?")) return;
+      carregarEstado(loaded);
+      toast("Projeto importado.");
+    }catch(err){ console.error(err); alert("Não foi possível abrir este ficheiro."); }
   };
+}
+
+/* ---------- carregar um estado (JSON, HTML importado ou HTML aberto diretamente) ---------- */
+function carregarEstado(loaded){
+  state = Object.assign(state, {tabelaTurma: novaTabelaTurma()}, loaded);   // ficheiros antigos não têm a tabela
+  $("#modoSelect").value = state.modo || "coletiva";
+  normSettings(); normPhotos(); persistSettings(); applyColors(); applyLabels();
+  render(); renderAllPanels();
+}
+const temConteudo = () => !!(state.escolaFoto || state.fotoGrupo || state.alunoFinalista.nome || state.alunoFinalista.foto
+  || state.equipa.length || state.colegas.length || state.tabelaTurma.alunos.length
+  || state.fotosSala.length || state.fotosRecreio.length || state.fotosFestas.length
+  || state.mensagemProfessor.texto || state.dedicatoriaPais.texto || state.escola.morada || state.escola.diretorMsg);
+
+/* no ficheiro HTML cada foto vai numa linha própria; no estado fica uma referência "@foto:N" */
+async function exportarHtml(){
+  const btn = $("#btnHtml"); btn.disabled = true; toast("A preparar o ficheiro…", 600000);
+  try{
+    const fotos = [];
+    const copia = JSON.parse(JSON.stringify(state), (k,v)=> (typeof v==="string" && v.startsWith("data:image/")) ? "@foto:"+(fotos.push(v)-1) : v);
+    const linhas = [dataLine("project", {app:"livro", exportId:uid(), savedAt:Date.now(), state:copia})];
+    for(let i=0;i<fotos.length;i++){
+      let url = fotos[i];
+      if(url.length > 3400000) url = await blobToDataURL(await portableBlob(dataURLToBlob(url)));
+      linhas.push(dataLine("photo", {n:i, data:url}));
+    }
+    const blob = buildPortable(linhas), url = URL.createObjectURL(blob), a = document.createElement("a");
+    const nome = (state.escola.turma||"livro").replace(/[^\w\-]+/g,"_");
+    a.href = url; a.download = `livro-finalistas-${nome}-${isoFromMs(Date.now())}.html`;
+    document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url), 5000);
+    toast(`Projeto exportado (${(blob.size/1048576).toFixed(1)} MB). No outro dispositivo usa o botão de importar ou abre o próprio ficheiro.`, 7000);
+  }catch(err){ console.error(err); toast("Não foi possível exportar o projeto.", 6000); }
+  btn.disabled = false;
+}
+function estadoDoPortatil(data){
+  const fotos = [];
+  data.photos.forEach(p=>{ fotos[p.n] = p.data; });
+  return JSON.parse(JSON.stringify(data.project.state), (k,v)=>{
+    const m = typeof v==="string" && /^@foto:(\d+)$/.exec(v);
+    return m ? (fotos[+m[1]] || null) : v;
+  });
+}
+
+/* ---------- trocar fotografia (clique na foto) ---------- */
+async function trocarFoto(slot, file){
+  const [k, id] = slot.split(":");
+  const src = await fileToDataURL(file);
+  if(k==="escolaFoto") state.escolaFoto = src;
+  else if(k==="grupo") state.fotoGrupo = src;
+  else if(k==="aluno") state.alunoFinalista.foto = src;
+  else if(k==="equipa" || k==="colega" || k==="turma"){
+    const lista = k==="equipa" ? state.equipa : k==="colega" ? state.colegas : state.tabelaTurma.alunos;
+    const x = findById(lista, id); if(!x) return; x.foto = src;
+  } else {
+    const ph = findById(state[k]||[], id); if(!ph) return;
+    ph.src = src; ph.date = (await readExifDate(file)) || ph.date;   // sem data própria, mantém a anterior
+  }
+  render(); renderAllPanels(); toast("Fotografia trocada.", 2000);
+}
+function bindTrocarFoto(){
+  const input = document.createElement("input");
+  input.type = "file"; input.accept = "image/*"; input.hidden = true; input.id = "f_trocar";
+  document.body.append(input);
+  let slot = null;
+  input.onchange = async ()=>{ const f = input.files[0]; input.value = ""; if(f && slot) await trocarFoto(slot, f); };
+  document.addEventListener("click", e=>{
+    const img = e.target.closest("img[data-slot]"); if(!img) return;
+    e.preventDefault();
+    const alvo = img.dataset.slot;
+    showPhotoMenu(e.clientX, e.clientY, [["📷 Trocar fotografia", ()=>{ slot = alvo; input.click(); }]]);
+  });
 }
 
 /* =========================================================
@@ -1043,7 +1202,8 @@ const LABEL_DEFS = [
   {key:"mode_ind",     group:"Barra superior", label:"Opção de versão 2",         def:"Premium (individualizada)"},
   {key:"btn_print",    group:"Barra superior", label:"Botão de exportar",         def:"🖨️ Exportar / Imprimir PDF"},
   {key:"btn_save",     group:"Barra superior", label:"Botão de guardar",          def:"💾 Guardar progresso"},
-  {key:"btn_load",     group:"Barra superior", label:"Botão de abrir",            def:"📂 Abrir progresso"},
+  {key:"btn_load",     group:"Barra superior", label:"Botão de importar",         def:"📂 Importar projeto"},
+  {key:"btn_html",     group:"Barra superior", label:"Botão de exportar HTML",    def:"🌐 Exportar HTML"},
   {key:"btn_settings", group:"Barra superior", label:"Botão de definições",       def:"⚙️ Definições"},
 ];
 
@@ -1442,7 +1602,9 @@ renderAllPanels();
 bindToolbar();
 bindSettings();
 bindDrop();
+bindTrocarFoto();
 render();
+if(EMBEDDED?.project.app === "livro") carregarEstado(estadoDoPortatil(EMBEDDED));
 </script>
 </body>
 </html>
