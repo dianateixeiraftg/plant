@@ -205,6 +205,21 @@
     .colega-info{flex:1;width:auto;}
   }
 
+  /* ---- Tabela escondida da turma ---- */
+  .turma-wrap{--linha:calc(236mm / var(--n,4));--foto-h:min(calc(var(--linha) - 6mm),60mm);--foto-w:calc(var(--foto-h) * .76);}
+  .tt-titulo{display:flex;justify-content:center;align-items:center;gap:5mm;font-size:1.7rem;color:var(--grass);margin:0 0 5mm;text-align:center;}
+  .tt-titulo span{text-decoration:underline;text-underline-offset:.2em;text-decoration-thickness:2px;}
+  .tt-titulo .tt-icone{width:11mm;height:11mm;flex:none;text-decoration:none;}
+  .tt-tabela{width:100%;table-layout:fixed;border-collapse:collapse;border:0;}
+  .tt-tabela td{border:0;padding:0;height:var(--linha);vertical-align:middle;}
+  .tt-col-foto{width:var(--foto-w);}
+  .tt-foto{display:flex;align-items:center;justify-content:center;width:var(--foto-w);height:var(--foto-h);object-fit:cover;object-position:50% 30%;border-radius:2mm;background:#EDE7D4;color:#9c927a;font-size:.7rem;}
+  .tt-tabela .tt-texto{font-size:1.05rem;line-height:1.7;text-align:left;padding:0 6mm;}
+  .tt-tabela td.tt-foto-cel + .tt-texto{padding-right:0;}
+  .tt-tabela .tt-texto:first-child{text-align:right;padding-left:0;}
+  .tt-texto > span{white-space:nowrap;}
+  .tt-texto .tt-icone{display:inline-block;width:1.25em;height:1.2em;vertical-align:-.25em;margin:0 0 0 .4em;line-height:1.2;}
+
   /* ---- Galeria / mural ---- */
   .galeria-grid{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:56mm;gap:8px;margin-top:10px;}
   .galeria-grid img,.galeria-grid .g-empty{width:100%;height:100%;object-fit:cover;border-radius:10px;border:3px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.15);}
@@ -243,6 +258,8 @@
     .stage{height:auto;}
     .pagina{width:100%;min-height:auto;padding:6vw;}
     .capa,.diploma-wrap,.escola-page,.colegas-page,.foto-grupo-page,.autografos-page{min-height:0;}
+    .turma-wrap{--linha:calc(118vw / var(--n,4));--foto-h:calc(var(--linha) - 3vw);}
+    .tt-tabela .tt-texto{font-size:max(.7rem,2.2vw);padding:0 2vw;}
     .colegas-wrap{height:auto;}
     .colegas-page{grid-template-rows:none;grid-auto-rows:calc(110vw / var(--cols,1));}
     .foto-grupo-img{height:110vw;}
@@ -352,6 +369,10 @@
 /* =========================================================
    ESTADO
 ========================================================= */
+function novaTabelaTurma(){
+  return { titulo:"As Nossas Borboletas", porPagina:4, icone:"", cor:"#d9481c", alunos:[] };  // alunos: {id, foto, nome, nascimento, telefone}
+}
+
 let state = {
   escola: { nome:"Escola Básica de ...", anoLetivo:"2025/2026", turma:"4.º A", morada:"", diretorMsg:"" },
   escolaFoto: null,
@@ -364,6 +385,7 @@ let state = {
   mensagemProfessor: { texto:"", assinatura:"A vossa professora" },
   dedicatoriaPais: { texto:"", assinatura:"A Associação de Pais" },
   alunoFinalista: { foto:null, nome:"" },
+  tabelaTurma: novaTabelaTurma(),
   modo: "coletiva",
   settings: { colors:{}, labels:{}, texts:{} }   // personalizações (ver Definições)
 };
@@ -387,6 +409,7 @@ const TABS = [
   {id:"capa", label:"Capa & Escola"},
   {id:"finalista", label:"Aluno Finalista"},
   {id:"equipa", label:"Equipa"},
+  {id:"turma", label:"Tabela da Turma"},
   {id:"colegas", label:"Colegas"},
   {id:"dia", label:"Dia a Dia"},
   {id:"mensagens", label:"Mensagens"},
@@ -502,6 +525,82 @@ function renderEquipaPanel(){
   $("#addEquipa").onclick = ()=>{
     state.equipa.push({id:uid(), foto:null, nome:"", cargo:""});
     render(); renderEquipaPanel();
+  };
+}
+
+/* ---------- Painel: Tabela da Turma ---------- */
+function renderTurmaPanel(){
+  const p = panel("turma"), TT = state.tabelaTurma;
+  p.innerHTML = `
+    <h3>🦋 A Nossa Turma (fotos e contactos)</h3>
+    <p class="hint">Uma linha por criança, com a foto alternadamente à esquerda e à direita. A tabela não tem linhas visíveis. A página só aparece no livro depois de adicionares alguém.</p>
+    <div class="field"><label>Título da página</label><input type="text" id="f_ttTitulo" value="${attr(TT.titulo)}"></div>
+    <div class="field"><label>Crianças por página</label><select id="f_ttPorPagina">${[3,4,5,6].map(n=>`<option value="${n}"${n===+TT.porPagina?" selected":""}>${n}</option>`).join("")}</select></div>
+    <div class="field"><label>Cor da borboleta</label><input type="color" id="f_ttCor" value="${attr(TT.cor)}"></div>
+    <div class="field"><label>Outro ícone (emoji, opcional)</label><input type="text" id="f_ttIcone" value="${attr(TT.icone)}"></div>
+    <div class="photo-drop">
+      <div class="thumb">📸</div>
+      <div class="dz-text"><b>Arrasta várias fotos para aqui</b><br>Cria uma linha por foto; o nome do ficheiro passa a ser o nome (ex.: Ana.jpg).<br>
+        <input type="file" accept="image/*" multiple id="f_ttVarias"></div>
+    </div>
+    <div id="turmaList" style="margin-top:14px"></div>
+    <div class="add-row"><button id="addAlunoTurma">+ Adicionar criança</button></div>
+  `;
+  const list = $("#turmaList");
+  list.innerHTML = TT.alunos.map((a,i)=>`
+    <div class="card-block" data-id="${a.id}">
+      <div class="card-top"><strong>${esc(a.nome)||"Nova criança"}</strong><span>
+        <button class="small-btn" data-mover="-1" title="Subir"${i===0?" disabled":""}>↑</button>
+        <button class="small-btn" data-mover="1" title="Descer"${i===TT.alunos.length-1?" disabled":""}>↓</button>
+        <button class="small-btn danger" data-remover="1">remover</button></span></div>
+      <div class="field"><label>Foto</label>
+        <div class="photo-drop">
+          <div class="thumb">${a.foto?`<img src="${a.foto}" style="width:100%;height:100%;object-fit:cover;border-radius:6px">`:'sem foto'}</div>
+          <input type="file" accept="image/*" data-foto="1">
+        </div>
+      </div>
+      <div class="field"><label>Nome</label><input type="text" data-campo="nome" value="${attr(a.nome)}"></div>
+      <div class="field"><label>Data de nascimento</label><input type="date" data-campo="nascimento" value="${attr(a.nascimento)}" style="width:100%;border:2px solid var(--line);border-radius:10px;padding:8px 10px"></div>
+      <div class="field"><label>Telefone</label><input type="text" inputmode="tel" data-campo="telefone" value="${attr(a.telefone)}"></div>
+    </div>
+  `).join("") || `<p class="hint">Ainda não adicionaste crianças.</p>`;
+
+  $("#f_ttTitulo").oninput = e=>{ TT.titulo = e.target.value; render(); };
+  $("#f_ttPorPagina").onchange = e=>{ TT.porPagina = +e.target.value; render(); };
+  $("#f_ttCor").oninput = e=>{ TT.cor = e.target.value; render(); };
+  $("#f_ttIcone").oninput = e=>{ TT.icone = e.target.value; render(); };
+  $("#f_ttVarias").onchange = async e=>{
+    for(const f of [...e.target.files]){
+      const nome = f.name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ").trim();
+      TT.alunos.push({id:uid(), foto:await fileToDataURL(f), nome: nome==="foto" ? "" : nome, nascimento:"", telefone:""});
+    }
+    render(); renderTurmaPanel();
+  };
+  const alunoDe = el => findById(TT.alunos, el.closest(".card-block").dataset.id);
+  list.querySelectorAll("[data-campo]").forEach(inp=>inp.oninput=e=>{
+    const a = alunoDe(e.target); a[e.target.dataset.campo] = e.target.value;
+    if(e.target.dataset.campo==="nome") e.target.closest(".card-block").querySelector("strong").textContent = a.nome || "Nova criança";
+    render();
+  });
+  list.querySelectorAll("[data-foto]").forEach(inp=>inp.onchange=async e=>{
+    if(!e.target.files[0]) return;
+    const a = alunoDe(e.target);
+    a.foto = await fileToDataURL(e.target.files[0]);
+    render(); renderTurmaPanel();
+  });
+  list.querySelectorAll("[data-mover]").forEach(btn=>btn.onclick=()=>{
+    const i = TT.alunos.indexOf(alunoDe(btn)), j = i + +btn.dataset.mover;
+    if(j<0 || j>=TT.alunos.length) return;
+    [TT.alunos[i],TT.alunos[j]] = [TT.alunos[j],TT.alunos[i]];
+    render(); renderTurmaPanel();
+  });
+  list.querySelectorAll("[data-remover]").forEach(btn=>btn.onclick=()=>{
+    TT.alunos = TT.alunos.filter(a=>a!==alunoDe(btn));
+    render(); renderTurmaPanel();
+  });
+  $("#addAlunoTurma").onclick = ()=>{
+    TT.alunos.push({id:uid(), foto:null, nome:"", nascimento:"", telefone:""});
+    render(); renderTurmaPanel();
   };
 }
 
@@ -656,6 +755,7 @@ function renderAllPanels(){
   renderCapaPanel();
   renderFinalistaPanel();
   renderEquipaPanel();
+  renderTurmaPanel();
   renderColegasPanel();
   renderDiaPanel();
   renderMensagensPanel();
@@ -697,6 +797,31 @@ function chunk(arr, n){
   const out=[];
   for(let i=0;i<arr.length;i+=n) out.push(arr.slice(i,i+n));
   return out;
+}
+
+/* ---------- Página: tabela escondida da turma ---------- */
+function iconeTurma(){
+  const TT = state.tabelaTurma, custom = (TT.icone||"").trim();
+  if(custom) return `<span class="tt-icone">${esc(custom)}</span>`;
+  const cor = /^#[0-9a-f]{6}$/i.test(TT.cor||"") ? TT.cor : "#d9481c";
+  const asa = `<g fill="${cor}"><ellipse cx="6" cy="-3.6" rx="6.4" ry="4.8" transform="rotate(-34 6 -3.6)"/><ellipse cx="4.8" cy="4.6" rx="4.6" ry="3.7" transform="rotate(37 4.8 4.6)"/></g>
+    <g fill="#fff" fill-opacity=".7"><ellipse cx="7" cy="-4.3" rx="1.7" ry="1.3" transform="rotate(-34 7 -4.3)"/><ellipse cx="5.2" cy="5" rx="1.2" ry="1" transform="rotate(37 5.2 5)"/></g>
+    <path d="M.3-6Q1.2-10 4-10.5" fill="none" stroke="#2b1b14" stroke-width=".8" stroke-linecap="round"/>`;
+  return `<svg class="tt-icone" viewBox="-12.5 -12 25 24" aria-hidden="true">${asa}<g transform="scale(-1 1)">${asa}</g><ellipse cx="0" cy=".4" rx="1.1" ry="7.4" fill="#2b1b14"/></svg>`;
+}
+function paginaTurma(grupo, porPagina){
+  const icone = iconeTurma();
+  const linhas = grupo.map((a,i)=>{
+    const tel = String(a.telefone||"").trim();
+    const partes = [esc(a.nome)||"Nome", fmtDate(a.nascimento), esc(/^\d{9}$/.test(tel) ? tel.replace(/(\d{3})(\d{3})(\d{3})/,"$1 $2 $3") : tel)].filter(Boolean);
+    const foto = `<td class="tt-foto-cel">${fotoOrPlaceholder(a.foto, "tt-foto", T("ph_photo"))}</td>`;
+    const texto = `<td class="tt-texto" colspan="2">${partes.map((x,k)=>`<span>${x}${k<partes.length-1?icone:""}</span>`).join(" ")}</td>`;
+    return `<tr>${i%2===0 ? foto+texto : texto+foto}</tr>`;
+  }).join("");
+  return `<div class="turma-wrap" style="--n:${porPagina}">
+    <h2 class="tt-titulo">${icone}<span>${esc(state.tabelaTurma.titulo)}</span>${icone}</h2>
+    <table class="tt-tabela" role="presentation"><colgroup><col class="tt-col-foto"><col><col class="tt-col-foto"></colgroup><tbody>${linhas}</tbody></table>
+  </div>`;
 }
 
 function render(){
@@ -757,6 +882,12 @@ function render(){
       `).join("")}
     </div>
   `, tag("eq_title"), pageNum++));
+
+  /* ---- Tabela da turma (só existe se houver crianças) ---- */
+  const ttN = +state.tabelaTurma.porPagina || 4;
+  chunk(state.tabelaTurma.alunos, ttN).forEach(g=>{
+    pages.push(paginaWrap(paginaTurma(g, ttN), "", pageNum++));
+  });
 
   /* ---- Colegas: nº por página e por linha definidos em Definições ---- */
   const CL = colegasLayout();
@@ -865,7 +996,7 @@ function bindToolbar(){
     reader.onload = ()=>{
       try{
         const loaded = JSON.parse(reader.result);
-        state = Object.assign(state, loaded);
+        state = Object.assign(state, {tabelaTurma: novaTabelaTurma()}, loaded);   // ficheiros antigos não têm a tabela
         $("#modoSelect").value = state.modo || "coletiva";
         normSettings(); normPhotos(); persistSettings(); applyColors(); applyLabels();
         render(); renderAllPanels();
@@ -902,6 +1033,7 @@ const LABEL_DEFS = [
   {key:"tab_capa",       group:"Separadores", label:"Separador 1", def:"Capa & Escola"},
   {key:"tab_finalista",  group:"Separadores", label:"Separador 2", def:"Aluno Finalista"},
   {key:"tab_equipa",     group:"Separadores", label:"Separador 3", def:"Equipa"},
+  {key:"tab_turma",      group:"Separadores", label:"Separador da tabela da turma", def:"Tabela da Turma"},
   {key:"tab_colegas",    group:"Separadores", label:"Separador 4", def:"Colegas"},
   {key:"tab_dia",        group:"Separadores", label:"Separador 5", def:"Dia a Dia"},
   {key:"tab_mensagens",  group:"Separadores", label:"Separador 6", def:"Mensagens"},

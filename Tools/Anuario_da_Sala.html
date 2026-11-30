@@ -62,7 +62,7 @@ button{cursor:pointer}
 .row>*{min-width:0}
 .fld{display:flex;flex-direction:column;gap:4px;flex:1 1 160px}
 .fld>span{font-size:12px;font-weight:700;color:var(--muted)}
-.fld input[type=text],.fld input[type=number],.fld input[type=date],.fld select,.fld textarea{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 9px;width:100%}
+.fld input[type=text],.fld input[type=number],.fld input[type=date],.fld input[type=tel],.fld select,.fld textarea{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:7px 9px;width:100%}
 .fld textarea{resize:vertical;min-height:70px}
 .fld input[type=color]{width:100%;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:2px}
 .chk{display:flex;gap:8px;align-items:center;font-weight:600}
@@ -170,13 +170,14 @@ const FONTS = ['Fredoka','Baloo 2','Quicksand','Nunito','Patrick Hand','Caveat',
 const TITLE_WEIGHT = f => (f==='Patrick Hand') ? 400 : 700;
 
 /* ---------- predefinições ---------- */
+const mkContacts = () => mkSection('contacts','As Nossas Borboletas','',{perPage:4, icon:'', iconColor:'#D9481C'});
 function mkSection(type, title, prompt, extra={}){
   return Object.assign({id:uid(), type, title, prompt, enabled:true, perPage:4, divider:false, bg:'', text:'', fields:[], items:[], lines:9, pages:1}, extra);
 }
 function defaultProject(){
   const year = new Date().getFullYear();
   return {
-    v:1, name:'Anuário da sala',
+    v:1, name:'Anuário da sala', contactsAdded:true,
     page:{format:'a4', margin:14, binding:10, numbers:true, numberPrefix:'', decor:true},
     colors:{pageBg:'#FFFFFF', text:'#2B2F3A', muted:'#6B7385', accent:'#2F5BEA', accent2:'#FF8A3D', frame:'#FFFFFF', coverBg:'#FFE9A8', coverText:'#2B2F3A', backBg:'#2F5BEA', backText:'#FFFFFF'},
     fonts:{title:'Fredoka', body:'Nunito'},
@@ -188,6 +189,7 @@ function defaultProject(){
       mkSection('text','Uma mensagem da educadora','Escreve aqui umas palavras para as crianças e para as famílias.',{text:'Queridos meninos e meninas,\n\nFoi um ano cheio de descobertas, brincadeiras e muitos sorrisos. Obrigada por tudo o que me ensinaram!\n\nUm beijinho enorme da vossa educadora.'}),
       mkSection('ficha','A nossa equipa','Quem cuida de nós todos os dias.',{fields:['Função','O que mais gosto na sala'], perPage:1}),
       mkSection('ficha','Os meus amigos','Conhece os meus amigos da sala.',{fields:['Idade','Brincadeira favorita','Quando for grande quero ser…']}),
+      mkContacts(),
       mkSection('gallery','A nossa sala','O cantinho onde brincamos e aprendemos.',{perPage:2}),
       mkSection('gallery','Os primeiros dias','A adaptação e as primeiras descobertas.',{perPage:4}),
       mkSection('gallery','As nossas rotinas','Acolhimento, lanche, almoço, descanso e higiene.',{perPage:4}),
@@ -362,6 +364,9 @@ function sectionPages(s){
     for(let i=0;i<list.length;i+=n) out.push({kind:'gallery', sec:s.id, ids:list.slice(i,i+n).map(p=>p.id), first:i===0});
   } else if(s.type === 'ficha'){
     s.items.forEach((it,i)=>out.push({kind:'ficha', sec:s.id, item:it.id, first:i===0}));
+  } else if(s.type === 'contacts'){
+    const n = Math.max(1, s.perPage|0);
+    for(let i=0;i<s.items.length;i+=n) out.push({kind:'contacts', sec:s.id, items:s.items.slice(i,i+n).map(x=>x.id), first:i===0});
   } else if(s.type === 'text'){
     const list = sortedPhotos(s.id).slice(0,2);
     if((s.text||'').trim() || list.length) out.push({kind:'text', sec:s.id, ids:list.map(p=>p.id), first:true});
@@ -386,6 +391,7 @@ function buildPages(){
 function neededIds(d){
   if(d.kind==='gallery' || d.kind==='text') return d.ids;
   if(d.kind==='ficha'){ const it = secById(d.sec)?.items.find(i=>i.id===d.item); return it?.photoId ? [it.photoId] : []; }
+  if(d.kind==='contacts') return (secById(d.sec)?.items||[]).filter(i=>d.items.includes(i.id) && i.photoId).map(i=>i.photoId);
   if(d.kind==='cover') return P.cover.photoId ? [P.cover.photoId] : [];
   return [];
 }
@@ -544,6 +550,63 @@ function drawFicha(R,d,imgs){
   }
 }
 
+/* ---------- contactos da turma (tabela escondida) ---------- */
+function drawIcon(R,sec,cx,cy,size){
+  const c=R.ctx, custom=(sec.icon||'').trim();
+  c.save();
+  if(custom){ c.font=`${size*.9}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; c.textAlign='center'; c.textBaseline='middle'; c.fillStyle=P.colors.text; c.fillText(custom,cx,cy); c.restore(); return; }
+  c.translate(cx,cy); c.scale(size/24,size/24);
+  const wing=(x,y,rx,ry,rot,col)=>{ c.fillStyle=col; c.beginPath(); c.ellipse(x,y,rx,ry,rot,0,Math.PI*2); c.fill(); };
+  for(const m of [1,-1]){
+    c.save(); c.scale(m,1);
+    wing(6,-3.6,6.4,4.8,-.6,sec.iconColor||'#D9481C'); wing(4.8,4.6,4.6,3.7,.65,sec.iconColor||'#D9481C');
+    wing(7,-4.3,1.7,1.3,-.6,'rgba(255,255,255,.7)'); wing(5.2,5,1.2,1,.65,'rgba(255,255,255,.7)');
+    c.strokeStyle='#2B1B14'; c.lineWidth=.8; c.lineCap='round'; c.beginPath(); c.moveTo(.3,-6); c.quadraticCurveTo(1.2,-10,4,-10.5); c.stroke();
+    c.restore();
+  }
+  wing(0,.4,1.1,7.4,0,'#2B1B14');
+  c.restore();
+}
+const fmtBirth = v => { const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(v||''); return m?`${m[3]}/${m[2]}/${m[1]}`:''; };
+const fmtPhone = v => { const t=String(v||'').trim(); return /^\d{9}$/.test(t) ? t.replace(/(\d{3})(\d{3})(\d{3})/,'$1 $2 $3') : t; };
+function drawContactsTitle(R,sec,first){
+  const c=R.ctx, tx=sec.title||'', icon=11, gap=4.5, maxW=R.cw-2*(icon+gap);
+  const s=fitFont(c,tx,maxW,10,5,fTitle); c.font=fTitle(s);
+  const w=c.measureText(tx).width, cx=R.mL+R.cw/2, base=R.mT+11;
+  lineText(c,tx,cx,base,P.colors.accent,'center');
+  c.fillStyle=P.colors.accent; c.fillRect(cx-w/2,base+2,w,.6);
+  drawIcon(R,sec,cx-w/2-gap-icon/2,base-s*.32,icon); drawIcon(R,sec,cx+w/2+gap+icon/2,base-s*.32,icon);
+  let y=base+9;
+  if(first && (sec.prompt||'').trim()){
+    c.font=fBody(4.3); const lines=wrapText(c,sec.prompt,R.cw).slice(0,3);
+    lines.forEach((l,i)=>lineText(c,l,cx,y+3+i*5.6,P.colors.muted,'center')); y+=lines.length*5.6+3;
+  }
+  return y;
+}
+/* tabela sem linhas: uma linha por criança, foto alternadamente à esquerda e à direita */
+function drawContacts(R,d,imgs){
+  const c=R.ctx, sec=secById(d.sec), y0=drawContactsTitle(R,sec,d.first);
+  const rows=Math.max(1,sec.perPage|0), rowH=(R.bot-y0)/rows;
+  const circle=P.photos.frame==='circle', rad=P.photos.frame==='square'?0:P.photos.radius;
+  d.items.map(id=>sec.items.find(i=>i.id===id)).filter(Boolean).forEach((it,n)=>{
+    const left=n%2===0;
+    let ph=Math.min(rowH-5,62), pw=Math.min(circle?ph:ph*.76,R.cw*.3); ph=Math.min(ph,circle?pw:pw/.76);
+    const x=left?R.mL:R.mL+R.cw-pw, y=y0+n*rowH+(rowH-ph)/2, bmp=it.photoId?imgs[it.photoId]:null;
+    if(bmp && P.photos.shadow){ shadowOn(R); c.fillStyle=P.colors.frame; if(circle){ c.beginPath(); c.ellipse(x+pw/2,y+ph/2,pw/2,ph/2,0,0,7); } else rrect(c,x,y,pw,ph,rad); c.fill(); shadowOff(R); }
+    if(bmp) drawImageFit(R,bmp,x,y,pw,ph,'cover',rad,circle?'circle':null); else placeholder(R,x,y,pw,ph,rad,circle);
+    const parts=[it.name||'Nome',fmtBirth(it.birth),fmtPhone(it.phone)].filter(Boolean);
+    const tg=6, avail=R.cw-pw-tg;
+    let size=5.4, icon, sp, widths, total;
+    const measure=()=>{ c.font=fBody(size); icon=size*1.15; sp=size*.45; widths=parts.map(t=>c.measureText(t).width); total=widths.reduce((a,b)=>a+b,0)+(parts.length-1)*(icon+2*sp); };
+    measure(); while(size>2.6 && total>avail){ size-=.2; measure(); }
+    let tx=left?R.mL+pw+tg:R.mL+avail-total; const cy=y0+n*rowH+rowH/2;
+    parts.forEach((t,i)=>{
+      c.font=fBody(size); lineText(c,t,tx,cy+size*.35,P.colors.text); tx+=widths[i];
+      if(i<parts.length-1){ drawIcon(R,sec,tx+sp+icon/2,cy,icon); tx+=icon+2*sp; }
+    });
+  });
+}
+
 /* ---------- texto, dedicatórias, separador ---------- */
 function drawTextPage(R,d,imgs){
   const c=R.ctx, sec=secById(d.sec), y0=drawHeader(R,sec,true), list=d.ids.map(id=>photos.get(id)).filter(Boolean);
@@ -647,6 +710,7 @@ async function renderPage(d,{pxW,bleedMm=0,gutter='none',getImg}){
     else if(d.kind==='ficha') drawFicha(R,d,imgs);
     else if(d.kind==='text') drawTextPage(R,d,imgs);
     else if(d.kind==='dedic') drawDedic(R,d);
+    else if(d.kind==='contacts') drawContacts(R,d,imgs);
     drawPageNumber(R,d.n);
   }
   if(d.kind!=='cover' && d.kind!=='back' && d.kind!=='divider' && d.kind!=='blank') {}
@@ -660,12 +724,12 @@ const chk = (label,path,val,rr) => `<label class="chk"><input type="checkbox" ${
 const sel = (label,path,val,opts,rr,ty) => `<label class="fld"><span>${label}</span><select ${attrs(path,rr,ty)}>${opts.map(([v,l])=>`<option value="${esc(v)}" ${String(v)===String(val)?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
 const col = (label,path,val) => `<label class="fld" style="flex:1 1 120px"><span>${label}</span><input type="color" value="${esc(val)}" ${attrs(path)}></label>`;
 const dayStr = ms => { if(ms==null) return ''; const d=new Date(ms); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
-const TYPE_NAMES = {gallery:'Galeria de fotos', ficha:'Fichas individuais', text:'Texto com fotos', dedic:'Página de dedicatórias'};
+const TYPE_NAMES = {gallery:'Galeria de fotos', ficha:'Fichas individuais', text:'Texto com fotos', contacts:'Contactos da turma', dedic:'Página de dedicatórias'};
 
 /* ---------- barra lateral ---------- */
 function renderSide(){
   const b=(id,label,n,off)=>`<button class="nav ${active===id?'on':''} ${off?'off':''}" data-act="nav" data-id="${id}"><span class="t">${esc(label||'(sem nome)')}</span>${n!=null?`<span class="n">${n}</span>`:''}</button>`;
-  const count = s => s.type==='ficha' ? s.items.length : s.type==='dedic' ? '' : [...photos.values()].filter(p=>p.secId===s.id).length;
+  const count = s => s.type==='ficha'||s.type==='contacts' ? s.items.length : s.type==='dedic' ? '' : [...photos.values()].filter(p=>p.secId===s.id).length;
   $('#side').innerHTML = `<h6>Capa</h6>${b('cover','Capa',null,!P.cover.enabled)}<h6>Secções</h6>`
     + P.sections.map(s=>b(s.id,s.title,count(s),!s.enabled)).join('')
     + `<h6>Final</h6>${b('back','Contracapa',null,!P.back.enabled)}`
@@ -726,6 +790,20 @@ function edFicha(s){
     <div class="row"><label class="fld" style="flex:2 1 260px"><span>Ou escreve vários nomes, um por linha</span><textarea id="bulkNames" rows="3"></textarea></label><button class="btn" data-act="bulknames" data-id="${s.id}">Criar fichas</button><button class="btn" data-act="itemadd" data-id="${s.id}">Uma ficha em branco</button></div>
     <div class="stack">${items||'<p class="empty">Sem fichas.</p>'}</div></div>`;
 }
+function edContacts(s){
+  const items=s.items.map((it,i)=>{ const p=it.photoId&&photos.get(it.photoId), k='s.'+s.id+'.i.'+it.id;
+    return `<div class="ficha"><button class="pic" data-drop="item:${s.id}:${it.id}" data-act="pick" data-target="item:${s.id}:${it.id}">${p?`<img src="${p.thumbUrl}" alt="">`:'Largar ou escolher foto'}</button>
+    <div class="stack" style="gap:8px">${inp('Nome',k+'.name',it.name)}
+    <div class="row">${inp('Data de nascimento',k+'.birth',it.birth||'',{type:'date'})}${inp('Telefone',k+'.phone',it.phone||'',{type:'tel'})}</div>
+    <div class="row"><button class="btn sm" data-act="itemup" data-sec="${s.id}" data-id="${it.id}" ${i===0?'disabled':''}>Subir</button><button class="btn sm" data-act="itemdown" data-sec="${s.id}" data-id="${it.id}" ${i===s.items.length-1?'disabled':''}>Descer</button><button class="btn sm danger" data-act="itemdel" data-sec="${s.id}" data-id="${it.id}">Remover criança</button></div></div></div>`; }).join('');
+  return secHead(s)+`<div class="card stack"><h3 class="h3">Aspeto</h3><div class="row">${sel('Crianças por página','s.'+s.id+'.perPage',s.perPage,[3,4,5,6].map(n=>[n,n]),true,'num')}
+    <label class="fld" style="flex:0 1 160px"><span>Cor da borboleta</span><input type="color" value="${esc(s.iconColor||'#D9481C')}" ${attrs('s.'+s.id+'.iconColor')}></label>
+    ${inp('Outro ícone (emoji, opcional)','s.'+s.id+'.icon',s.icon||'')}</div></div>
+  <div class="card stack"><h3 class="h3">Crianças (${s.items.length})</h3>
+    ${dropZone('sec:'+s.id,'Arrasta várias fotos para criar uma linha por foto. O nome do ficheiro passa a ser o nome (ex.: Ana.jpg).')}
+    <div class="row"><label class="fld" style="flex:2 1 260px"><span>Ou escreve vários nomes, um por linha</span><textarea id="bulkNames" rows="3"></textarea></label><button class="btn" data-act="bulknames" data-id="${s.id}">Criar linhas</button><button class="btn" data-act="itemadd" data-id="${s.id}">Uma linha em branco</button></div>
+    <div class="stack">${items||'<p class="empty">Ainda sem crianças.</p>'}</div></div>`;
+}
 function edCover(){
   const cv=P.cover, p=cv.photoId&&photos.get(cv.photoId);
   return `<div class="card stack"><div class="row"><h2 class="h2" style="flex:1">Capa</h2>${chk('Incluir capa','cover.enabled',cv.enabled,true)}</div>
@@ -745,7 +823,7 @@ function renderEditor(){
   let h='';
   if(active==='cover') h=edCover(); else if(active==='back') h=edBack();
   else { const s=secById(active); if(!s){ active='cover'; return renderEditor(); }
-    h = s.type==='gallery'?edGallery(s):s.type==='ficha'?edFicha(s):s.type==='text'?edText(s):edDedic(s); }
+    h = s.type==='gallery'?edGallery(s):s.type==='ficha'?edFicha(s):s.type==='text'?edText(s):s.type==='contacts'?edContacts(s):edDedic(s); }
   const keep=$('#editor').scrollTop; $('#editor').innerHTML=h;
 }
 function renderAll(){ renderSide(); renderEditor(); schedulePreview(); }
@@ -818,7 +896,7 @@ function resolvePath(path){
   const parts=path.split('.'); let o=P;
   for(let i=0;i<parts.length-1;i++){
     const t=parts[i];
-    if(t==='s') o=secById(parts[++i]); else if(t==='i') o=o?.items.find(x=>x.id===parts[++i]); else if(t==='ph') o=photos.get(parts[++i]); else o=o?.[t];
+    if(t==='s') o=secById(parts[++i]); else if(t==='i'){ const key=parts[++i]; o=o?.items.find(x=>x.id===key); } else if(t==='ph') o=photos.get(parts[++i]); else o=o?.[t];
     if(!o) return null;
   }
   return {o, k:parts[parts.length-1]};
@@ -862,7 +940,7 @@ async function handleFiles(target, files){
   else if(kind==='item'){ const s=secById(a), it=s?.items.find(i=>i.id===b); const [p]=await addFiles(files.slice(0,1),null); if(p&&it){ if(it.photoId) removePhoto(it.photoId); it.photoId=p.id; } }
   else if(kind==='sec'){
     const s=secById(a); if(!s) return;
-    if(s.type==='ficha'){ const ps=await addFiles(files,null); ps.forEach(p=>s.items.push({id:uid(),name:nameFromFile(p.name)==='foto web'?'':nameFromFile(p.name),photoId:p.id,answers:{}})); }
+    if(s.type==='ficha'||s.type==='contacts'){ const ps=await addFiles(files,null); ps.forEach(p=>s.items.push({id:uid(),name:nameFromFile(p.name)==='foto web'?'':nameFromFile(p.name),photoId:p.id,answers:{}})); }
     else await addFiles(files,s.id);
   }
   saveMeta(); renderAll();
@@ -901,7 +979,7 @@ document.addEventListener('click',async e=>{
     case 'export': openExport(); break;
     case 'pick': pendingTarget=el.dataset.target; $('#fileIn').click(); break;
     case 'bookmode': bookMode=el.dataset.v; renderBook(); break;
-    case 'addsec': { const t=el.dataset.type; const ns=mkSection(t,'Nova secção','Escreve aqui o enunciado.',t==='ficha'?{fields:['Idade','Brincadeira favorita']}:{}); P.sections.push(ns); active=ns.id; saveMeta(); renderAll(); document.querySelector('#side details')?.removeAttribute('open'); break; }
+    case 'addsec': { const t=el.dataset.type; const ns=t==='contacts'?mkContacts():mkSection(t,'Nova secção','Escreve aqui o enunciado.',t==='ficha'?{fields:['Idade','Brincadeira favorita']}:{}); P.sections.push(ns); active=ns.id; saveMeta(); renderAll(); document.querySelector('#side details')?.removeAttribute('open'); break; }
     case 'secup': case 'secdown': { const i=P.sections.indexOf(s), j=a==='secup'?i-1:i+1; if(j>=0&&j<P.sections.length){ [P.sections[i],P.sections[j]]=[P.sections[j],P.sections[i]]; saveMeta(); renderAll(); } break; }
     case 'secdel': { if(!confirmStep('Confirmar: apagar tudo?')) break; [...photos.values()].filter(p=>p.secId===s.id).forEach(p=>removePhoto(p.id)); s.items.forEach(it=>it.photoId&&removePhoto(it.photoId)); P.sections=P.sections.filter(x=>x!==s); active=P.sections[0]?.id||'cover'; saveMeta(); renderAll(); break; }
     case 'clearbg': s.bg=''; saveMeta(); renderEditor(); schedulePreview(); break;
@@ -957,10 +1035,19 @@ document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act2]'); if(!b) return;
   const a=b.dataset.act2;
   if(a==='cfgexport'){ try{ await saveFile(slug(P.name)+'-configuracao.json', new Blob([JSON.stringify(P,null,1)],{type:'application/json'})); }catch(err){ if(err?.code!=='declined') toast('Não foi possível guardar o ficheiro.'); } }
-  if(a==='cfgimport'){ const i=document.createElement('input'); i.type='file'; i.accept='.json,application/json'; i.onchange=async()=>{ try{ const o=JSON.parse(await i.files[0].text()); if(!Array.isArray(o.sections)) throw 0; P=merge(defaultProject(),o); if(P.cover.photoId&&!photos.has(P.cover.photoId)) P.cover.photoId=null; P.sections.forEach(s=>s.items.forEach(it=>{ if(it.photoId&&!photos.has(it.photoId)) it.photoId=null; })); active='cover'; saveMeta(); $('#projName').value=P.name; $('#settingsDlg').close(); renderAll(); toast('Configuração importada.'); }catch(err){ toast('Ficheiro de configuração inválido.'); } }; i.click(); }
+  if(a==='cfgimport'){ const i=document.createElement('input'); i.type='file'; i.accept='.json,application/json'; i.onchange=async()=>{ try{ const o=JSON.parse(await i.files[0].text()); if(!Array.isArray(o.sections)) throw 0; P=upgradeProject(o); if(P.cover.photoId&&!photos.has(P.cover.photoId)) P.cover.photoId=null; P.sections.forEach(s=>s.items.forEach(it=>{ if(it.photoId&&!photos.has(it.photoId)) it.photoId=null; })); active='cover'; saveMeta(); $('#projName').value=P.name; $('#settingsDlg').close(); renderAll(); toast('Configuração importada.'); }catch(err){ toast('Ficheiro de configuração inválido.'); } }; i.click(); }
   if(a==='cfgreset'){ if(!b.dataset.armed){ b.dataset.armed='1'; b.textContent='Confirmar: repor tudo?'; setTimeout(()=>{ delete b.dataset.armed; b.textContent='Repor predefinições'; },3000); return; }
     const keep=new Set(photos.keys()); const d=defaultProject(); P=d; photos.forEach(p=>{ p.secId = null; savePhotoMeta(p); }); active='cover'; saveMeta(); $('#projName').value=P.name; $('#settingsDlg').close(); renderAll(); toast('Predefinições repostas. As fotos mantêm-se, mas ficam sem secção (usa "Mover para…").'); }
 });
+/* projetos gravados antes desta secção existir recebem-na uma vez (vazia não gera páginas) */
+function upgradeProject(saved){
+  const pr=merge(defaultProject(),saved);
+  if(!saved.contactsAdded && !pr.sections.some(x=>x.type==='contacts')){
+    const i=pr.sections.findIndex(x=>x.type==='ficha' && x.title==='Os meus amigos');
+    pr.sections.splice(i<0?pr.sections.length:i+1,0,mkContacts());
+  }
+  return pr;
+}
 function merge(a,b){ if(Array.isArray(a)||typeof a!=='object'||a===null) return b===undefined?a:b; const o={...a}; for(const k of Object.keys(b||{})) o[k]=(k in a && a[k] && typeof a[k]==='object' && !Array.isArray(a[k]))?merge(a[k],b[k]):b[k]; return o; }
 
 /* ---------- escrita de PDF (JPEG sem perdas adicionais) ---------- */
@@ -1074,7 +1161,7 @@ document.addEventListener('click',async e=>{
 (async function init(){
   try{
     await DB.open();
-    const saved=await DB.get('meta','project'); if(saved) P=merge(defaultProject(),saved);
+    const saved=await DB.get('meta','project'); if(saved){ P=upgradeProject(saved); if(!saved.contactsAdded) saveMeta(); }
     for(const rec of await DB.all('photos')){
       const bl=await DB.get('blobs',rec.id); if(!bl) continue;
       const prev=await createImageBitmap(bl.prevBlob);
