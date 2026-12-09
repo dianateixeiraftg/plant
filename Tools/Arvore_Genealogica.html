@@ -386,6 +386,14 @@ function sanitize(arr){
     if(p.siblingOf&&(!by[p.siblingOf]||p.siblingOf===p.id))p.siblingOf=null;
   });
   out.forEach(function(p){var q=p,g=0;while(q&&q.spouseOf&&g++<out.length+1){q=by[q.spouseOf];if(q===p){p.spouseOf=null;break}}});
+  /* quem é cônjuge de alguém e também filho/a na árvore passa a ser a âncora do casal */
+  out.forEach(function(p){
+    var h=p.spouseOf&&by[p.spouseOf];
+    if(!h||!p.parentId||h.spouseOf||h.parentId||h.siblingOf)return;
+    if(out.some(function(q){return q.siblingOf===h.id}))return;
+    out.forEach(function(q){if(q!==p&&q.spouseOf===h.id)q.spouseOf=p.id});
+    h.spouseOf=p.id;p.spouseOf=null;
+  });
   var isSpo=function(q){return !!(q.spouseOf&&by[q.spouseOf])};
   out.forEach(function(p){
     if(!p.siblingOf)return;
@@ -912,7 +920,7 @@ $("form").addEventListener("submit",function(e){
   links.forEach(function(l){
     var X=by0[l.target];if(!X)return;
     if(l.type==="child"){p.parentId=l.target;checks.push(function(q){return q.parentId===l.target})}
-    else if(l.type==="spouse"){var ur=unitRoot(l.target);p.spouseOf=ur;checks.push(function(q){return q.spouseOf===ur})}
+    else if(l.type==="spouse"){var ur=unitRoot(l.target);p.spouseOf=ur;checks.push(function(q,by){return q.spouseOf===ur||(by[ur]&&by[ur].spouseOf===q.id)})}
     else if(l.type==="sibling"){if(X.parentId)p.parentId=X.parentId;else p.siblingOf=l.target;checks.push(function(q){return !!(q.parentId||q.siblingOf)})}
   });
   if(isNew)state.people.push(p);
