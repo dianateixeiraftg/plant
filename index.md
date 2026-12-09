@@ -80,4 +80,8 @@ Pick a tool to get started.
     <strong>🌳 Árvore Genealógica</strong>
     <span>Pessoas, parentescos e fotografias, com exportação em PDF e HTML</span>
   </a>
+  <a class="tool-btn" href="Tools/Simbolos_de_Natal.html">
+    <strong>🎄 Símbolos de Natal</strong>
+    <span>Desenhos de Natal em contorno para pôr numa folha, imprimir e decalcar</span>
+  </a>
 </div>
