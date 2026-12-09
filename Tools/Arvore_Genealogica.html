@@ -66,6 +66,18 @@ legend{padding:0 6px;font-size:.88rem;color:var(--mute)}
 .hint{margin:0;font-size:.82rem;color:var(--mute)}
 .msg{margin:0;min-height:1.2em;color:var(--bad);font-size:.9rem}
 .row-btns{display:flex;flex-wrap:wrap;gap:8px}
+.lrow{display:grid;gap:6px;padding:10px 0;border-bottom:1px solid var(--line)}
+.lrow:first-of-type{padding-top:2px}
+.lrow .lbtns{display:flex;gap:6px}
+.lrow .lbtns button{flex:1}
+.lrow .lbtns .lDel{flex:none}
+.lrow .lPick.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.lInfo{margin:0;font-size:.82rem;color:var(--mute)}
+.pickbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:var(--acc);color:var(--acc-ink);border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:.92rem;font-weight:600}
+.pickbar[hidden]{display:none}
+.pickbar button{background:transparent;color:inherit;border-color:currentColor}
+#app[data-picking="1"] .pcard,#app[data-picking="1"] .item{cursor:pointer}
+#app[data-picking="1"] .pcard:hover{filter:drop-shadow(0 0 8px var(--acc))}
 .quick{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px}
 .quick button{padding:5px 11px;font-size:.88rem}
 
@@ -168,12 +180,15 @@ textarea{width:100%;border:1px solid var(--line);background:var(--card);border-r
         <datalist id="kinList"></datalist>
         <div class="two">
           <label class="f">Data de nascimento
-            <input id="fDate" maxlength="40" placeholder="dd/mm/aaaa ou só o ano" autocomplete="off">
+            <input id="fDate" maxlength="40" placeholder="dd/mm/aaaa ou ano" autocomplete="off">
           </label>
-          <label class="f">Local de nascimento
-            <input id="fPlace" maxlength="120" placeholder="ex.: Viseu" autocomplete="off">
+          <label class="f">Data de falecimento
+            <input id="fDeath" maxlength="40" placeholder="dd/mm/aaaa ou ano" autocomplete="off">
           </label>
         </div>
+        <label class="f">Local de nascimento
+          <input id="fPlace" maxlength="120" placeholder="ex.: Viseu" autocomplete="off">
+        </label>
         <div class="photo">
           <div class="avatar" id="photoPrev" aria-hidden="true">?</div>
           <div class="btns">
@@ -183,16 +198,10 @@ textarea{width:100%;border:1px solid var(--line);background:var(--card);border-r
           </div>
         </div>
         <fieldset>
-          <legend>Ligação na árvore</legend>
-          <select id="fRel" aria-label="Tipo de ligação">
-            <option value="root">Pessoa inicial (sem ligação)</option>
-            <option value="child">Filho/a de…</option>
-            <option value="spouse">Cônjuge de…</option>
-            <option value="sibling">Irmão/irmã de…</option>
-            <option value="parent">Mãe/pai de…</option>
-          </select>
-          <select id="fTarget" aria-label="Pessoa a que se liga" hidden></select>
-          <p class="hint" id="relHint">Uma pessoa inicial começa uma árvore nova, ao lado das outras. Serve para juntar o outro lado da família.</p>
+          <legend>Ligações na árvore</legend>
+          <div id="links"></div>
+          <div class="row-btns"><button type="button" id="btnAddLink">+ Adicionar ligação</button></div>
+          <p class="hint" id="relHint"></p>
         </fieldset>
         <p class="msg" id="formMsg" role="alert"></p>
         <div class="row-btns">
@@ -221,6 +230,7 @@ textarea{width:100%;border:1px solid var(--line);background:var(--card);border-r
       <button type="button" class="z" id="zIn" aria-label="Ampliar">+</button>
       <button type="button" id="zFit">Ajustar</button>
     </div>
+    <div class="pickbar" id="pickBar" hidden role="status"><span id="pickText"></span><button type="button" id="pickCancel">Cancelar</button></div>
     <div class="banner" id="banner" hidden>
       <span>Esta é uma família de exemplo. Adiciona uma pessoa inicial e o exemplo desaparece.</span>
       <button type="button" id="btnClear">Começar do zero</button>
@@ -284,6 +294,7 @@ textarea{width:100%;border:1px solid var(--line);background:var(--card);border-r
       <label class="chk"><input type="checkbox" id="sShow_photo"> Mostrar fotografia</label>
       <label class="chk"><input type="checkbox" id="sShow_kin"> Mostrar parentesco</label>
       <label class="chk"><input type="checkbox" id="sShow_date"> Mostrar data de nascimento</label>
+      <label class="chk"><input type="checkbox" id="sShow_death"> Mostrar data de falecimento</label>
       <label class="chk"><input type="checkbox" id="sShow_place"> Mostrar local de nascimento</label>
     </fieldset>
 
@@ -346,7 +357,7 @@ var editingId=null, formPhoto="", lastAdded=null, nextTarget=null, model=null;
 var zoom=1, fit=true, baseW=0, baseH=0, armTimer=null, warned=false;
 
 function sampleData(){
-  var P=function(id,name,kin,date,place,parentId,spouseOf){return {id:id,name:name,kin:kin,date:date,place:place,photo:"",parentId:parentId||null,spouseOf:spouseOf||null,siblingOf:null}};
+  var P=function(id,name,kin,date,place,parentId,spouseOf){return {id:id,name:name,kin:kin,date:date,death:"",place:place,photo:"",parentId:parentId||null,spouseOf:spouseOf||null,siblingOf:null}};
   return {title:"Família Pereira (exemplo)",sample:true,people:[
     P("e1","Manuel Pereira","Avô paterno","12/03/1938","Viseu"),
     P("e2","Rosa Lopes Pereira","Avó paterna","04/09/1941","Tondela",null,"e1"),
@@ -365,7 +376,7 @@ function sanitize(arr){
   (Array.isArray(arr)?arr:[]).forEach(function(p){
     if(!p||typeof p!=="object")return;
     var id=String(p.id||newId()); if(seen[id])return; seen[id]=1;
-    out.push({id:id,name:String(p.name||"Sem nome").slice(0,120),kin:String(p.kin||"").slice(0,60),date:String(p.date||"").slice(0,40),place:String(p.place||"").slice(0,120),
+    out.push({id:id,name:String(p.name||"Sem nome").slice(0,120),kin:String(p.kin||"").slice(0,60),date:String(p.date||"").slice(0,40),death:String(p.death||"").slice(0,40),place:String(p.place||"").slice(0,120),
       photo:(typeof p.photo==="string"&&p.photo.indexOf("data:image/")===0)?p.photo:"",parentId:p.parentId?String(p.parentId):null,spouseOf:p.spouseOf?String(p.spouseOf):null,siblingOf:p.siblingOf?String(p.siblingOf):null});
   });
   var by={};out.forEach(function(p){by[p.id]=p});
@@ -568,8 +579,9 @@ function recalcCard(){
   KIN_Y=t0+6;NAME_Y=S.kin?t0+28:t0+16;
   var last=NAME_Y+18,end=last;
   if(S.date)end=last+22;
-  if(S.place)end=S.date?end+15:last+22;
-  NODE_H=Math.round(end+((S.date||S.place)?19:14));
+  if(S.death)end=S.date?end+15:last+22;
+  if(S.place)end=(S.date||S.death)?end+15:last+22;
+  NODE_H=Math.round(end+((S.date||S.death||S.place)?19:14));
   LINK_Y=S.photo?56:Math.round(NODE_H/2);
 }
 
@@ -598,6 +610,10 @@ function cardSvg(pp,x,y,p,sel,interactive){
   yy+=(lines.length-1)*18+22;
   if(S.date&&pp.date){
     g+='<text x="'+cx+'" y="'+yy+'" text-anchor="middle" font-size="12" style="fill:'+p.muted+'">'+esc(fitText("Nasc. "+pp.date,"12px "+FONT,maxW))+"</text>";
+    yy+=15;
+  }
+  if(S.death&&pp.death){
+    g+='<text x="'+cx+'" y="'+yy+'" text-anchor="middle" font-size="12" style="fill:'+p.muted+'">'+esc(fitText("Falec. "+pp.death,"12px "+FONT,maxW))+"</text>";
     yy+=15;
   }
   if(S.place&&pp.place){
@@ -668,13 +684,13 @@ function render(){
   $("count").textContent=model.count?plural(model.count,"pessoa","pessoas")+" · "+plural(model.gens,"geração","gerações"):"Sem pessoas ainda";
   $("listCount").textContent=model.count?"("+model.count+")":"";
   $("banner").hidden=!state.sample;
-  renderList();renderTree();refreshTargets();
+  renderList();renderTree();renderLinks();
 }
 
 function renderList(){
   var h="";
   model.order.forEach(function(o){
-    var p=o.p,sub=[p.kin,p.place].filter(Boolean).join(" · ");
+    var p=o.p,sub=[p.kin,lifeSpan(p),p.place].filter(Boolean).join(" · ");
     h+='<li><button type="button" class="item" data-id="'+esc(p.id)+'"'+(p.id===editingId?' aria-current="true"':"")+' style="padding-left:'+(10+Math.min(o.depth,6)*12)+'px">'+
       '<span class="av">'+(p.photo?'<img alt="" src="'+esc(p.photo)+'">':esc(initials(p.name)))+"</span>"+
       '<span class="it"><b>'+esc(p.name)+"</b>"+(sub?"<small>"+esc(sub)+"</small>":"")+"</span></button></li>";
@@ -726,39 +742,96 @@ function ancestorsOf(id){
   }
   return out;
 }
-function updateHint(){
-  var rel=$("fRel").value,t=$("fTarget").value,h;
-  if(rel==="root")h="Uma pessoa inicial começa uma árvore nova, ao lado das outras. Serve para juntar o outro lado da família.";
-  else if(rel==="child")h="A pessoa aparece por baixo de quem escolheres.";
-  else if(rel==="spouse")h="A pessoa aparece ao lado de quem escolheres.";
-  else if(rel==="parent"){
-    var xp=state.people.filter(function(x){return x.id===t})[0];
-    h=(xp&&xp.parentId)?"Quem escolheres já tem pais na árvore. Esta pessoa será adicionada como cônjuge do pai ou da mãe que já existe.":"A pessoa passa a ser mãe ou pai de quem escolheres e aparece por cima.";
-  }else{
-    var tp=state.people.filter(function(x){return x.id===t})[0];
-    h=(tp&&!tp.parentId)?"Esta pessoa não tem pais na árvore, por isso os irmãos ficam lado a lado, unidos por uma linha.":"Fica com os mesmos pais de quem escolheres.";
-  }
-  $("relHint").textContent=h;
+function lifeSpan(p){var b=yearOf(p.date),d=yearOf(p.death);return b&&d?b+"–"+d:(b?"n. "+b:(d?"† "+d:""))}
+function personLabel(p){var l=lifeSpan(p);return p.name+(p.kin?" ("+p.kin+")":"")+(l?" · "+l:"")}
+var LINK_TYPES=[["child","Filho/a de…"],["spouse","Cônjuge de…"],["sibling","Irmão/irmã de…"],["parent","Mãe/pai de…"]];
+var links=[],picking=null;
+function byId(){var by={};state.people.forEach(function(p){by[p.id]=p});return by}
+function typeLabel(t){return LINK_TYPES.filter(function(x){return x[0]===t})[0][1]}
+/* pessoas que não podem ser escolhidas para cada tipo de ligação (a seleção atual aparece sempre) */
+function blocked(type){
+  if(!editingId)return {};
+  var by=byId(),ex=descendantsAndUnit(editingId);
+  ex[editingId]=1;
+  if(type==="parent"){var an=ancestorsOf(editingId);Object.keys(an).forEach(function(k){ex[k]=1})}
+  if(type==="sibling"){state.people.forEach(function(p){var q=p,g=0;while(q&&q.siblingOf&&g++<50){if(q.siblingOf===editingId){ex[p.id]=1;break}q=by[q.siblingOf]}})}
+  return ex;
 }
-function refreshTargets(prefer){
-  var sel=$("fTarget"),rel=$("fRel").value,cur=prefer!==undefined?prefer:sel.value;
-  sel.hidden=rel==="root";
-  var ex=editingId?descendantsAndUnit(editingId):{};
-  var by={};state.people.forEach(function(p){by[p.id]=p});
-  if(editingId&&rel==="parent"){var an=ancestorsOf(editingId);Object.keys(an).forEach(function(k){ex[k]=1})}
-  if(editingId&&rel==="sibling"){
-    state.people.forEach(function(p){var q=p,g=0;while(q&&q.siblingOf&&g++<50){if(q.siblingOf===editingId){ex[p.id]=1;break}q=by[q.siblingOf]}});
-  }
-  var h='<option value="">— escolher pessoa —</option>';
+function targetOptions(l){
+  var ex=blocked(l.type),h='<option value="">— escolher pessoa —</option>';
   layoutTree().order.forEach(function(o){
-    var p=o.p;if(ex[p.id])return;
-    if((rel==="spouse"||rel==="sibling")&&o.spouse)return;
-    h+='<option value="'+esc(p.id)+'">'+esc(p.name+(p.kin?" ("+p.kin+")":""))+"</option>";
+    var p=o.p,cur=p.id===l.target,bad=ex[p.id]&&!cur;
+    h+='<option value="'+esc(p.id)+'"'+(bad?" disabled":"")+(cur?" selected":"")+">"+esc(personLabel(p))+(cur?" — seleção atual":(bad?" — indisponível":""))+"</option>";
   });
-  sel.innerHTML=h;
-  sel.value=by[cur]&&sel.querySelector('option[value="'+cur.replace(/"/g,"")+'"]')?cur:"";
-  updateHint();
+  return h;
 }
+function linkInfo(l){
+  var X=byId()[l.target],t=l.type,s;
+  if(!X)return "Escolhe a pessoa na lista ou clica nela na árvore (evita confusões com nomes repetidos).";
+  if(t==="child")s="Aparece por baixo de "+X.name+".";
+  else if(t==="spouse")s="Aparece ao lado de "+X.name+".";
+  else if(t==="parent")s=X.parentId?"Esta pessoa já tem pais na árvore; a nova pessoa será adicionada como cônjuge do pai ou da mãe que já existe.":"Passa a ser mãe ou pai de "+X.name+" e aparece por cima.";
+  else s=X.parentId?"Fica com os mesmos pais de "+X.name+".":"Esta pessoa não tem pais na árvore, por isso os irmãos ficam lado a lado, unidos por uma linha.";
+  return "Selecionada: "+personLabel(X)+". "+s;
+}
+function renderLinks(){
+  var by=byId(),h="";
+  links.forEach(function(l,i){
+    if(l.target&&!by[l.target])l.target="";
+    var on=picking===i;
+    h+='<div class="lrow" data-i="'+i+'"><select class="lType" aria-label="Tipo de ligação">'+LINK_TYPES.map(function(t){return '<option value="'+t[0]+'"'+(t[0]===l.type?" selected":"")+">"+t[1]+"</option>"}).join("")+"</select>"+
+      '<select class="lTarget" aria-label="Pessoa a que se liga">'+targetOptions(l)+"</select>"+
+      '<div class="lbtns"><button type="button" class="lPick'+(on?" on":"")+'">'+(on?"A escolher… clica na árvore":"Escolher clicando na árvore")+'</button><button type="button" class="lDel" aria-label="Remover esta ligação">Remover</button></div>'+
+      '<p class="lInfo">'+esc(linkInfo(l))+"</p></div>";
+  });
+  $("links").innerHTML=h;
+  $("btnAddLink").hidden=links.length>=LINK_TYPES.length;
+  $("relHint").textContent=links.length?"Podes combinar ligações, por exemplo cônjuge de uma pessoa e filho/a de outra.":"Sem ligações, a pessoa é uma pessoa inicial: começa uma árvore nova, ao lado das outras. Serve para juntar o outro lado da família.";
+}
+function dimBlocked(on){
+  var ex=on&&picking!==null&&links[picking]?blocked(links[picking].type):{};
+  document.querySelectorAll("#svgHost .pcard").forEach(function(g){g.style.opacity=ex[g.getAttribute("data-id")]?".35":""});
+}
+var isNarrow=function(){return window.matchMedia("(max-width:900px)").matches};
+function startPick(i){
+  picking=i;$("app").setAttribute("data-picking","1");
+  $("pickText").textContent="Clica na pessoa (na árvore ou na lista) para a ligação «"+typeLabel(links[i].type)+"»";
+  $("pickBar").hidden=false;renderLinks();dimBlocked(true);
+  if(isNarrow())setView("tree");
+}
+function endPick(back){
+  if(picking===null)return;
+  dimBlocked(false);picking=null;$("app").removeAttribute("data-picking");$("pickBar").hidden=true;
+  renderLinks();
+  if(back&&isNarrow()){setView("people");$("links").scrollIntoView({block:"center",behavior:"smooth"})}
+}
+function pickPerson(id){
+  var i=picking,l=links[i];if(!l)return endPick();
+  var ex=blocked(l.type);
+  if(ex[id]&&id!==l.target){toast(id===editingId?"Não podes ligar uma pessoa a ela própria.":"Essa pessoa não pode ser escolhida para esta ligação.");return}
+  l.target=id;endPick(true);
+  var p=byId()[id];toast("Escolhida: "+(p?p.name:""));
+}
+$("links").addEventListener("change",function(e){
+  var row=e.target.closest(".lrow");if(!row)return;
+  var i=+row.dataset.i,l=links[i];if(!l)return;
+  if(e.target.classList.contains("lType")){l.type=e.target.value;if(l.target&&blocked(l.type)[l.target])l.target="";if(picking===i)endPick();renderLinks()}
+  else if(e.target.classList.contains("lTarget")){l.target=e.target.value;row.querySelector(".lInfo").textContent=linkInfo(l)}
+});
+$("links").addEventListener("click",function(e){
+  var row=e.target.closest(".lrow");if(!row)return;
+  var i=+row.dataset.i;
+  if(e.target.closest(".lPick")){if(picking===i)endPick();else{if(picking!==null)endPick();startPick(i)}}
+  else if(e.target.closest(".lDel")){if(picking!==null)endPick();links.splice(i,1);renderLinks()}
+});
+$("btnAddLink").addEventListener("click",function(){
+  var used={};links.forEach(function(l){used[l.type]=1});
+  var t=LINK_TYPES.filter(function(x){return !used[x[0]]})[0];if(!t)return;
+  links.push({type:t[0],target:""});renderLinks();
+  var sel=$("links").querySelectorAll(".lTarget");if(sel.length)sel[sel.length-1].focus();
+});
+$("pickCancel").addEventListener("click",function(){endPick(true)});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&picking!==null)endPick(true)});
 
 function setPhoto(url){
   formPhoto=url||"";
@@ -770,23 +843,26 @@ function msg(t){$("formMsg").textContent=t||""}
 function disarm(){clearTimeout(armTimer);var b=$("btnDel");b.classList.remove("arm");b.textContent="Eliminar"}
 
 function resetForm(){
-  editingId=null;disarm();
+  endPick();editingId=null;disarm();
   $("form").reset();setPhoto("");msg("");
   $("formTitle").textContent="Nova pessoa";$("btnSave").textContent="Adicionar à árvore";
   $("btnCancel").hidden=true;$("btnDel").hidden=true;$("quick").hidden=true;
   var has=state.people.length>0&&!state.sample,exists=function(id){return id&&state.people.some(function(p){return p.id===id})};
-  $("fRel").value=has?"parent":"root";
-  refreshTargets(has?(exists(nextTarget)?nextTarget:(exists(lastAdded)?lastAdded:state.people[state.people.length-1].id)):"");
+  links=has?[{type:"parent",target:exists(nextTarget)?nextTarget:(exists(lastAdded)?lastAdded:state.people[state.people.length-1].id)}]:[];
+  renderLinks();
 }
 function fillForm(p){
-  disarm();msg("");
+  endPick();disarm();msg("");
   editingId=p.id;
-  $("fName").value=p.name;$("fKin").value=p.kin;$("fDate").value=p.date;$("fPlace").value=p.place;
+  $("fName").value=p.name;$("fKin").value=p.kin;$("fDate").value=p.date;$("fDeath").value=p.death||"";$("fPlace").value=p.place;
   setPhoto(p.photo);
-  $("fRel").value=p.spouseOf?"spouse":(p.siblingOf?"sibling":(p.parentId?"child":"root"));
+  links=[];
+  if(p.parentId)links.push({type:"child",target:p.parentId});
+  if(p.spouseOf)links.push({type:"spouse",target:p.spouseOf});
+  if(p.siblingOf)links.push({type:"sibling",target:p.siblingOf});
   $("formTitle").textContent="Editar pessoa";$("btnSave").textContent="Guardar alterações";
   $("btnCancel").hidden=false;$("btnDel").hidden=false;$("quick").hidden=false;
-  refreshTargets(p.spouseOf||p.siblingOf||p.parentId||"");
+  renderLinks();
 }
 function select(id){
   var p=state.people.filter(function(x){return x.id===id})[0];if(!p)return;
@@ -802,17 +878,27 @@ function setView(v){
 
 $("form").addEventListener("submit",function(e){
   e.preventDefault();
-  var name=$("fName").value.trim(),rel=$("fRel").value,target=$("fTarget").value;
+  endPick();
+  var name=$("fName").value.trim();
   if(!name){msg("Escreve o nome da pessoa.");$("fName").focus();return}
-  if(rel!=="root"&&!target){msg(rel==="child"?"Escolhe de quem é filho/a.":(rel==="sibling"?"Escolhe de quem é irmão/irmã.":(rel==="parent"?"Escolhe de quem é mãe ou pai.":"Escolhe de quem é cônjuge.")));$("fTarget").focus();return}
-  if(rel==="parent"&&editingId){
-    var X0=state.people.filter(function(x){return x.id===target})[0];
-    if(X0&&X0.parentId&&unitRoot(X0.parentId)!==unitRoot(editingId)){msg("Essa pessoa já tem pais na árvore. Liga esta pessoa como cônjuge do pai ou da mãe que já existe.");$("fTarget").focus();return}
-  }
-  var p,isNew=!editingId,parentNote=null;
+  var seenT={},bad=null;
+  links.forEach(function(l){
+    if(bad)return;
+    if(!l.target)bad="Escolhe a pessoa em cada ligação (ou remove a ligação que não precisas).";
+    else if(seenT[l.type])bad="Só podes ter uma ligação de cada tipo.";
+    seenT[l.type]=1;
+  });
+  if(!bad&&seenT.child&&seenT.sibling)bad="Escolhe só uma entre «Filho/a de» e «Irmão/irmã de».";
+  if(!bad&&seenT.spouse&&seenT.sibling)bad="«Cônjuge de» e «Irmão/irmã de» não podem ser combinados.";
+  if(bad){msg(bad);return}
+
+  var isNew=!editingId,parentNote=null,wasSample=state.sample,oldTitle=state.title;
+  var snap=state.people.map(function(x){return Object.assign({},x)});
+  var fail=function(t){state.people=snap;state.sample=wasSample;state.title=oldTitle;msg(t)};
+  var p;
   if(isNew){
     if(state.sample){
-      if(rel==="root"){state.people=[];state.title="";$("treeTitle").value=""}
+      if(!links.length){state.people=[];state.title=""}
       state.sample=false;
     }
     p={id:newId()};
@@ -820,30 +906,43 @@ $("form").addEventListener("submit",function(e){
     p=state.people.filter(function(x){return x.id===editingId})[0];
     state.sample=false;
   }
-  p.name=name;p.kin=$("fKin").value.trim();p.date=$("fDate").value.trim();p.place=$("fPlace").value.trim();p.photo=formPhoto;
-  if(!(rel==="parent"&&!isNew)){p.parentId=null;p.spouseOf=null;p.siblingOf=null}
-  if(rel==="child")p.parentId=target;
-  else if(rel==="spouse")p.spouseOf=target;
-  else if(rel==="sibling"){var tg=state.people.filter(function(x){return x.id===target})[0];if(tg&&tg.parentId)p.parentId=tg.parentId;else p.siblingOf=target}
-  else if(rel==="parent"){
-    var by2={};state.people.forEach(function(x){by2[x.id]=x});
-    var X=by2[target];
-    if(X){
-      if(X.parentId){
-        if(isNew){p.spouseOf=unitRoot(X.parentId);parentNote=X.name}
-      }else{
-        var h=X,gg=0;while(h.siblingOf&&by2[h.siblingOf]&&gg++<50)h=by2[h.siblingOf];
-        h.parentId=p.id;
-      }
+  p.name=name;p.kin=$("fKin").value.trim();p.date=$("fDate").value.trim();p.death=$("fDeath").value.trim();p.place=$("fPlace").value.trim();p.photo=formPhoto;
+  p.parentId=null;p.spouseOf=null;p.siblingOf=null;
+  var by0=byId(),checks=[];
+  links.forEach(function(l){
+    var X=by0[l.target];if(!X)return;
+    if(l.type==="child"){p.parentId=l.target;checks.push(function(q){return q.parentId===l.target})}
+    else if(l.type==="spouse"){var ur=unitRoot(l.target);p.spouseOf=ur;checks.push(function(q){return q.spouseOf===ur})}
+    else if(l.type==="sibling"){if(X.parentId)p.parentId=X.parentId;else p.siblingOf=l.target;checks.push(function(q){return !!(q.parentId||q.siblingOf)})}
+  });
+  if(isNew)state.people.push(p);
+  var firstParentTarget=null,by2=byId();
+  for(var k=0;k<links.length;k++){
+    var l=links[k];if(l.type!=="parent")continue;
+    var X=by2[l.target];if(!X)continue;
+    if(!firstParentTarget)firstParentTarget=l.target;
+    if(X.parentId){
+      if(unitRoot(X.parentId)===unitRoot(p.id))continue;
+      if(!isNew||seenT.spouse||seenT.child){fail("Essa pessoa já tem pais na árvore. Liga esta pessoa como cônjuge do pai ou da mãe que já existe.");return}
+      var pr=unitRoot(X.parentId);p.spouseOf=pr;parentNote=X.name;
+      checks.push(function(q){return q.spouseOf===pr});
+    }else{
+      var h=X,gg=0;while(h.siblingOf&&by2[h.siblingOf]&&gg++<50)h=by2[h.siblingOf];
+      h.parentId=p.id;
+      (function(hid){checks.push(function(q,by){return by[hid]&&by[hid].parentId===q.id})})(h.id);
     }
   }
-  if(isNew){state.people.push(p);lastAdded=p.id}
   state.people=sanitize(state.people);
+  var by3={};state.people.forEach(function(x){by3[x.id]=x});
+  var q=by3[p.id];
+  if(!q||!checks.every(function(c){return c(q,by3)})){fail("Não foi possível criar essa combinação de ligações, porque criaria uma volta na família (por exemplo, alguém seria descendente ou cônjuge de si próprio/a). Verifica as pessoas escolhidas.");return}
+  if(isNew)lastAdded=p.id;
+  $("treeTitle").value=state.title;
   save();
   var shown=p.name;
   nextTarget=null;
-  if(isNew&&rel==="parent"){
-    var Xn=state.people.filter(function(x){return x.id===target})[0];
+  if(isNew&&firstParentTarget){
+    var Xn=by3[firstParentTarget];
     if(Xn&&Xn.parentId){var pu=unitRoot(Xn.parentId);if(state.people.filter(function(x){return unitRoot(x.id)===pu}).length===1)nextTarget=Xn.id}
   }
   resetForm();render();
@@ -854,8 +953,6 @@ $("form").addEventListener("submit",function(e){
   toast(parentNote?shown+" foi adicionado/a como cônjuge do pai ou da mãe de "+parentNote:(isNew?"Adicionada: "+shown:"Alterações guardadas"));
   if(isNew)$("fName").focus();
 });
-$("fRel").addEventListener("change",function(){refreshTargets("")});
-$("fTarget").addEventListener("change",updateHint);
 $("fName").addEventListener("input",function(){if(!formPhoto)setPhoto("")});
 $("btnCancel").addEventListener("click",function(){resetForm();renderList();renderTree()});
 
@@ -879,20 +976,20 @@ $("btnDel").addEventListener("click",function(){
   var nm=del.name;resetForm();render();toast("Eliminada: "+nm);
 });
 
-$("qChild").addEventListener("click",function(){var base=editingId;resetForm();$("fRel").value="child";refreshTargets(base);$("fName").focus()});
-$("qSib").addEventListener("click",function(){var base=editingId;resetForm();$("fRel").value="sibling";refreshTargets(base);$("fName").focus()});
-$("qParent").addEventListener("click",function(){var base=editingId;resetForm();$("fRel").value="parent";refreshTargets(base);$("fName").focus()});
+function quick(type,target){resetForm();links=[{type:type,target:target||""}];renderLinks();$("fName").focus()}
+$("qChild").addEventListener("click",function(){quick("child",editingId)});
+$("qSib").addEventListener("click",function(){quick("sibling",editingId)});
+$("qParent").addEventListener("click",function(){quick("parent",editingId)});
 $("qSpouse").addEventListener("click",function(){
-  var base=editingId,by={};state.people.forEach(function(p){by[p.id]=p});
-  var q=by[base],g=0;while(q&&q.spouseOf&&by[q.spouseOf]&&g++<50)q=by[q.spouseOf];
-  resetForm();$("fRel").value="spouse";refreshTargets(q?q.id:"");$("fName").focus();
+  var base=editingId,by=byId(),q=by[base],g=0;while(q&&q.spouseOf&&by[q.spouseOf]&&g++<50)q=by[q.spouseOf];
+  quick("spouse",q?q.id:"");
 });
 
-$("list").addEventListener("click",function(e){var b=e.target.closest("[data-id]");if(b)select(b.dataset.id)});
-$("svgHost").addEventListener("click",function(e){var g=e.target.closest("[data-id]");if(g)select(g.getAttribute("data-id"))});
+$("list").addEventListener("click",function(e){var b=e.target.closest("[data-id]");if(!b)return;if(picking!==null)pickPerson(b.dataset.id);else select(b.dataset.id)});
+$("svgHost").addEventListener("click",function(e){var g=e.target.closest("[data-id]");if(!g)return;if(picking!==null)pickPerson(g.getAttribute("data-id"));else select(g.getAttribute("data-id"))});
 $("svgHost").addEventListener("keydown",function(e){
   if(e.key!=="Enter"&&e.key!==" ")return;
-  var g=e.target.closest&&e.target.closest("[data-id]");if(g){e.preventDefault();select(g.getAttribute("data-id"))}
+  var g=e.target.closest&&e.target.closest("[data-id]");if(g){e.preventDefault();if(picking!==null)pickPerson(g.getAttribute("data-id"));else select(g.getAttribute("data-id"))}
 });
 document.querySelectorAll(".tab").forEach(function(t){t.addEventListener("click",function(){setView(t.dataset.view)})});
 
@@ -1104,7 +1201,7 @@ var BASE={
   light:{pageBg:"#edf1ee",pageCard:"#ffffff",pageInk:"#18221e",pageMute:"#5b6a63",pageLine:"#d3dcd7",acc:"#1f5f4a",bg:"#f6f8f6",card:"#ffffff",stroke:"#cdd7d2",ink:"#18221e",muted:"#5b6a63",line:"#9db0a7",ring:"#a8832f",av:"#e3ece7"},
   dark:{pageBg:"#101513",pageCard:"#18201c",pageInk:"#e4ebe7",pageMute:"#97a79f",pageLine:"#2b3732",acc:"#6cc3a0",bg:"#141a17",card:"#1d2622",stroke:"#33423b",ink:"#e8eee9",muted:"#9aaaa2",line:"#4d6359",ring:"#d1ad5b",av:"#27342e"}
 };
-function defaults(){return {theme:"auto",font:"serif",radius:14,photoShape:"circle",show:{photo:true,kin:true,date:true,place:true},colors:{pageBg:null,treeBg:null,cardBg:null,ink:null,acc:null,line:null},kinOptions:null,pdfWhite:true,pdfMode:"single",tilePaper:"a4",tileScale:"0.8"}}
+function defaults(){return {theme:"auto",font:"serif",radius:14,photoShape:"circle",show:{photo:true,kin:true,date:true,death:true,place:true},colors:{pageBg:null,treeBg:null,cardBg:null,ink:null,acc:null,line:null},kinOptions:null,pdfWhite:true,pdfMode:"single",tilePaper:"a4",tileScale:"0.8"}}
 var settings=defaults();
 function normSettings(x){
   var d=defaults();x=x&&typeof x==="object"?x:{};
@@ -1112,7 +1209,7 @@ function normSettings(x){
   if(FONTS[x.font])d.font=x.font;
   var r=+x.radius;if(isFinite(r))d.radius=Math.max(0,Math.min(28,Math.round(r)));
   if(["circle","rounded","square"].indexOf(x.photoShape)>=0)d.photoShape=x.photoShape;
-  ["photo","kin","date","place"].forEach(function(k){if(x.show&&typeof x.show[k]==="boolean")d.show[k]=x.show[k]});
+  ["photo","kin","date","death","place"].forEach(function(k){if(x.show&&typeof x.show[k]==="boolean")d.show[k]=x.show[k]});
   COLOR_KEYS.forEach(function(k){var v=x.colors&&x.colors[k];if(typeof v==="string"&&/^#[0-9a-f]{6}$/i.test(v))d.colors[k]=v.toLowerCase()});
   if(Array.isArray(x.kinOptions))d.kinOptions=x.kinOptions.map(function(t){return String(t).trim().slice(0,60)}).filter(Boolean).slice(0,80);
   if(typeof x.pdfWhite==="boolean")d.pdfWhite=x.pdfWhite;
@@ -1170,7 +1267,7 @@ function syncSettingsUI(){
   $("sTheme").value=settings.theme;$("sFont").value=settings.font;
   $("sRadius").value=settings.radius;$("sRadiusV").textContent=settings.radius+" px";
   $("sShape").value=settings.photoShape;
-  ["photo","kin","date","place"].forEach(function(k){$("sShow_"+k).checked=settings.show[k]});
+  ["photo","kin","date","death","place"].forEach(function(k){$("sShow_"+k).checked=settings.show[k]});
   var p=fullPalette(effTheme()),map={pageBg:p.pageBg,treeBg:p.bg,cardBg:p.card,ink:p.ink,acc:p.acc,line:p.line};
   COLOR_KEYS.forEach(function(k){$("c_"+k).value=settings.colors[k]||map[k];document.querySelector('.rs[data-k="'+k+'"]').hidden=!settings.colors[k]});
   $("sKin").value=(settings.kinOptions||DEFAULT_KIN).join("\n");
@@ -1201,7 +1298,7 @@ $("sTheme").addEventListener("change",function(){settings.theme=this.value;chang
 $("sFont").addEventListener("change",function(){settings.font=this.value;changed()});
 $("sRadius").addEventListener("input",function(){settings.radius=+this.value;$("sRadiusV").textContent=settings.radius+" px";changed()});
 $("sShape").addEventListener("change",function(){settings.photoShape=this.value;changed()});
-["photo","kin","date","place"].forEach(function(k){$("sShow_"+k).addEventListener("change",function(){settings.show[k]=this.checked;changed()})});
+["photo","kin","date","death","place"].forEach(function(k){$("sShow_"+k).addEventListener("change",function(){settings.show[k]=this.checked;changed()})});
 COLOR_KEYS.forEach(function(k){
   $("c_"+k).addEventListener("input",function(){settings.colors[k]=this.value.toLowerCase();document.querySelector('.rs[data-k="'+k+'"]').hidden=false;changed()});
 });
