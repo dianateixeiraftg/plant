@@ -84,4 +84,8 @@ Pick a tool to get started.
     <strong>🎄 Símbolos de Natal</strong>
     <span>Desenhos de Natal em contorno para pôr numa folha, imprimir e decalcar</span>
   </a>
+  <a class="tool-btn" href="Tools/Estudio_de_Desenho.html">
+    <strong>🎨 Estúdio de Desenho</strong>
+    <span>Desenhar, pintar, pôr emojis e texto, guardar e partilhar</span>
+  </a>
 </div>
