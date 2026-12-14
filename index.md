@@ -88,4 +88,8 @@ Pick a tool to get started.
     <strong>🎨 Estúdio de Desenho</strong>
     <span>Desenhar, pintar, pôr emojis e texto, guardar e partilhar</span>
   </a>
+  <a class="tool-btn" href="Tools/Jogo_de_Destreza.html">
+    <strong>🚀 Base Espacial</strong>
+    <span>Jogo de destreza: botões, escolhas, sliders e interruptores</span>
+  </a>
 </div>
