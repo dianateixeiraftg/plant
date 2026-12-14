@@ -18,6 +18,7 @@ button:active,.btn:active{transform:translateY(2px);box-shadow:0 1px 0 #0000001c
 button.on{background:var(--acc);border-color:var(--acc);color:#fff}
 button.p{background:var(--hot);border-color:var(--hot);color:#fff}
 button:disabled{opacity:.4}
+#lang{border:2px solid var(--line);background:var(--card);border-radius:14px;padding:7px 6px;cursor:pointer;flex:none;box-shadow:0 3px 0 #0000001c}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 .app{display:grid;height:100vh;height:100dvh;grid-template:"top top top" auto "tools stage panel" minmax(0,1fr) "pal pal pal" auto/150px minmax(0,1fr) 290px}
 header{grid-area:top;display:flex;gap:7px;align-items:center;padding:7px 9px;background:var(--card);overflow-x:auto}
@@ -112,7 +113,9 @@ dialog h2{margin:0 0 12px;font-size:19px}
   <button id="gallery">🖼️ <span data-t="gallery"></span></button>
   <button id="export" class="p">📤 <span data-t="share"></span></button>
   <button id="full" data-title="full">⛶</button>
-  <button id="lang"></button>
+  <select id="lang" aria-label="Língua / Language / Sprache">
+    <option value="pt">🇵🇹 PT</option><option value="en">🇬🇧 EN</option><option value="de">🇩🇪 DE</option>
+  </select>
 </header>
 
 <nav id="tools"></nav>
@@ -217,19 +220,21 @@ const store={get(k,d){try{return localStorage.getItem('estudio.'+k)??d}catch{ret
 
 /* ---------- language ---------- */
 const L={
-pt:{title:'Estúdio de Desenho',home:'Início',undo:'Anular',redo:'Refazer',clear:'Apagar',clearHint:'Carregar sem largar para apagar tudo',holdMsg:'Carrega sem largar para apagar tudo',save:'Guardar',gallery:'Galeria',share:'Partilhar',full:'Ecrã inteiro',adjust:'Ajustes',stickers:'Emojis',text:'Texto',page:'Folha',selected:'Escolhido',size:'Tamanho',rotate:'Rodar',copy:'Copiar',flip:'Virar',del:'Tirar',thick:'Grossura',opacity:'Transparência',smooth:'Mão firme',magic:'Magia',rainbow:'Arco-íris',mirror:'Espelho',kaleido:'Caleidoscópio',filled:'Formas cheias',sound:'Sons',idea:'Ideia',dice:'Cor à sorte',party:'Festa',scatter:'Chuva de emojis',addText:'Pôr na folha',outline:'Contorno branco',typeHere:'Escreve aqui…',ownEmoji:'Ou escreve um emoji teu',paperKind:'Papel',colouring:'Desenhos para pintar',orient:'Posição da folha',land:'Deitada',port:'Em pé',name:'Nome do artista',custom:'Outra cor',shareTitle:'O meu desenho',shareNow:'Enviar',png:'Imagem PNG',pdf:'PDF',print:'Imprimir',clip:'Copiar imagem',close:'Fechar',saved:'Guardado na galeria!',noSave:'Não foi possível guardar neste navegador',empty:'Ainda não há desenhos guardados.',open:'Abrir',noShare:'Este navegador não partilha ficheiros. Descarreguei a imagem.',copied:'Imagem copiada!',noCopy:'Este navegador não deixa copiar imagens',needText:'Escreve primeiro uma palavra',move:'Arrasta para mover'},
-en:{title:'Drawing Studio',home:'Home',undo:'Undo',redo:'Redo',clear:'Clear',clearHint:'Press and hold to clear everything',holdMsg:'Press and hold to clear everything',save:'Save',gallery:'Gallery',share:'Share',full:'Full screen',adjust:'Settings',stickers:'Emojis',text:'Text',page:'Paper',selected:'Selected',size:'Size',rotate:'Rotate',copy:'Copy',flip:'Flip',del:'Remove',thick:'Thickness',opacity:'See-through',smooth:'Steady hand',magic:'Magic',rainbow:'Rainbow',mirror:'Mirror',kaleido:'Kaleidoscope',filled:'Filled shapes',sound:'Sounds',idea:'Idea',dice:'Lucky colour',party:'Party',scatter:'Emoji rain',addText:'Put on paper',outline:'White outline',typeHere:'Type here…',ownEmoji:'Or type your own emoji',paperKind:'Paper',colouring:'Colouring pictures',orient:'Paper direction',land:'Wide',port:'Tall',name:'Artist name',custom:'Another colour',shareTitle:'My drawing',shareNow:'Send',png:'PNG image',pdf:'PDF',print:'Print',clip:'Copy image',close:'Close',saved:'Saved to the gallery!',noSave:'This browser could not save it',empty:'No saved drawings yet.',open:'Open',noShare:'This browser cannot share files, so I downloaded the image.',copied:'Image copied!',noCopy:'This browser does not allow copying images',needText:'Type a word first',move:'Drag to move it'}
+pt:{title:'Estúdio de Desenho',home:'Início',undo:'Anular',redo:'Refazer',clear:'Apagar',clearHint:'Carregar sem largar para apagar tudo',holdMsg:'Carrega sem largar para apagar tudo',save:'Guardar',gallery:'Galeria',share:'Partilhar',full:'Ecrã inteiro',adjust:'Ajustes',stickers:'Emojis',text:'Texto',page:'Folha',selected:'Escolhido',size:'Tamanho',rotate:'Rodar',copy:'Copiar',flip:'Virar',del:'Tirar',thick:'Grossura',opacity:'Transparência',smooth:'Mão firme',magic:'Magia',rainbow:'Arco-íris',mirror:'Espelho',kaleido:'Caleidoscópio',filled:'Formas cheias',sound:'Sons',idea:'Ideia',dice:'Cor à sorte',party:'Festa',scatter:'Chuva de emojis',addText:'Pôr na folha',outline:'Contorno branco',typeHere:'Escreve aqui…',ownEmoji:'Ou escreve um emoji teu',paperKind:'Papel',colouring:'Desenhos para pintar',orient:'Posição da folha',land:'Deitada',port:'Em pé',name:'Nome do artista',custom:'Outra cor',shareTitle:'O meu desenho',shareNow:'Enviar',png:'Imagem PNG',pdf:'PDF',print:'Imprimir',clip:'Copiar imagem',close:'Fechar',saved:'Guardado na galeria!',noSave:'Não foi possível guardar neste navegador',empty:'Ainda não há desenhos guardados.',open:'Abrir',noShare:'Este navegador não partilha ficheiros. Descarreguei a imagem.',copied:'Imagem copiada!',noCopy:'Este navegador não deixa copiar imagens',needText:'Escreve primeiro uma palavra',move:'Arrasta para mover',file:'desenho'},
+en:{title:'Drawing Studio',home:'Home',undo:'Undo',redo:'Redo',clear:'Clear',clearHint:'Press and hold to clear everything',holdMsg:'Press and hold to clear everything',save:'Save',gallery:'Gallery',share:'Share',full:'Full screen',adjust:'Settings',stickers:'Emojis',text:'Text',page:'Paper',selected:'Selected',size:'Size',rotate:'Rotate',copy:'Copy',flip:'Flip',del:'Remove',thick:'Thickness',opacity:'See-through',smooth:'Steady hand',magic:'Magic',rainbow:'Rainbow',mirror:'Mirror',kaleido:'Kaleidoscope',filled:'Filled shapes',sound:'Sounds',idea:'Idea',dice:'Lucky colour',party:'Party',scatter:'Emoji rain',addText:'Put on paper',outline:'White outline',typeHere:'Type here…',ownEmoji:'Or type your own emoji',paperKind:'Paper',colouring:'Colouring pictures',orient:'Paper direction',land:'Wide',port:'Tall',name:'Artist name',custom:'Another colour',shareTitle:'My drawing',shareNow:'Send',png:'PNG image',pdf:'PDF',print:'Print',clip:'Copy image',close:'Close',saved:'Saved to the gallery!',noSave:'This browser could not save it',empty:'No saved drawings yet.',open:'Open',noShare:'This browser cannot share files, so I downloaded the image.',copied:'Image copied!',noCopy:'This browser does not allow copying images',needText:'Type a word first',move:'Drag to move it',file:'drawing'},
+de:{title:'Malstudio',home:'Startseite',undo:'Rückgängig',redo:'Wiederholen',clear:'Löschen',clearHint:'Gedrückt halten, um alles zu löschen',holdMsg:'Zum Löschen gedrückt halten',save:'Speichern',gallery:'Galerie',share:'Teilen',full:'Vollbild',adjust:'Optionen',stickers:'Emojis',text:'Text',page:'Blatt',selected:'Ausgewählt',size:'Größe',rotate:'Drehen',copy:'Kopie',flip:'Spiegeln',del:'Weg',thick:'Dicke',opacity:'Durchsichtig',smooth:'Ruhige Hand',magic:'Zauberei',rainbow:'Regenbogen',mirror:'Spiegel',kaleido:'Kaleidoskop',filled:'Ausgefüllte Formen',sound:'Töne',idea:'Idee',dice:'Zufallsfarbe',party:'Party',scatter:'Emoji-Regen',addText:'Aufs Blatt',outline:'Weißer Rand',typeHere:'Hier schreiben…',ownEmoji:'Oder tippe ein eigenes Emoji',paperKind:'Papier',colouring:'Ausmalbilder',orient:'Blattrichtung',land:'Quer',port:'Hoch',name:'Name des Künstlers',custom:'Andere Farbe',shareTitle:'Mein Bild',shareNow:'Senden',png:'PNG-Bild',pdf:'PDF',print:'Drucken',clip:'Bild kopieren',close:'Schließen',saved:'In der Galerie gespeichert!',noSave:'Dieser Browser konnte es nicht speichern',empty:'Noch keine gespeicherten Bilder.',open:'Öffnen',noShare:'Dieser Browser kann keine Dateien teilen. Das Bild wurde heruntergeladen.',copied:'Bild kopiert!',noCopy:'Dieser Browser erlaubt kein Kopieren von Bildern',needText:'Schreib zuerst ein Wort',move:'Zum Verschieben ziehen',file:'Bild'}
 };
-let lang=store.get('lang','pt')==='en'?'en':'pt';
+let lang=['pt','en','de'].includes(store.get('lang'))?store.get('lang'):'pt';
+const pick=(pt,en,de)=>({pt,en,de})[lang];
 const t=k=>L[lang][k];
 
 /* ---------- data ---------- */
 const TOOLS=[
- ['pencil','✏️','Lápis','Pencil'],['crayon','🖍️','Cera','Crayon'],['marker','🖊️','Marcador','Marker'],['brush','🖌️','Pincel','Brush'],
- ['high','🔦','Fluorescente','Highlighter'],['spray','💨','Spray','Spray'],['neon','💡','Néon','Neon'],['glitter','✨','Brilhantes','Glitter'],
- ['bubbles','🫧','Bolhas','Bubbles'],['eraser','🧽','Borracha','Eraser'],['fill','🪣','Balde','Bucket'],['picker','💧','Conta-gotas','Picker'],
- ['line','📏','Linha','Line'],['rect','🟥','Retângulo','Box'],['circle','⭕','Círculo','Circle'],['triangle','🔺','Triângulo','Triangle'],
- ['star','⭐','Estrela','Star'],['heart','❤️','Coração','Heart'],['sticker','😀','Carimbo','Stamp'],['move','✋','Mover','Move']
+ ['pencil','✏️','Lápis','Pencil','Bleistift'],['crayon','🖍️','Cera','Crayon','Wachsstift'],['marker','🖊️','Marcador','Marker','Filzstift'],['brush','🖌️','Pincel','Brush','Pinsel'],
+ ['high','🔦','Fluorescente','Highlighter','Leuchtstift'],['spray','💨','Spray','Spray','Spray'],['neon','💡','Néon','Neon','Neon'],['glitter','✨','Brilhantes','Glitter','Glitzer'],
+ ['bubbles','🫧','Bolhas','Bubbles','Blasen'],['eraser','🧽','Borracha','Eraser','Radierer'],['fill','🪣','Balde','Bucket','Farbeimer'],['picker','💧','Conta-gotas','Picker','Pipette'],
+ ['line','📏','Linha','Line','Linie'],['rect','🟥','Retângulo','Box','Rechteck'],['circle','⭕','Círculo','Circle','Kreis'],['triangle','🔺','Triângulo','Triangle','Dreieck'],
+ ['star','⭐','Estrela','Star','Stern'],['heart','❤️','Coração','Heart','Herz'],['sticker','😀','Carimbo','Stamp','Stempel'],['move','✋','Mover','Move','Bewegen']
 ];
 const SHAPES=['line','rect','circle','triangle','star','heart'];
 const COLORS=['#000000','#6b6b6b','#ffffff','#e5202e','#ff6b35','#ffa600','#ffd91a','#a7d930','#2bb24c','#0f766e','#19c3d6','#3b9bff','#1f4fd1','#3b2f9e','#8b46d9','#d946c4','#ff5c8a','#ffb3c7','#8a5a2b','#d9a066','#f6d3b3'];
@@ -241,8 +246,8 @@ const EMOJI={
  '😀':'😀 😂 😍 🥳 😎 🤪 😴 😮 😢 😡 👻 👽 🤖 💩 👑 🎩 👓 💖 👍 👏 🙌 👣',
  '⚽':'⚽ 🏀 🎾 🏐 🏓 🥇 🏆 🎈 🎁 🎉 🎨 🎸 🥁 🎺 🧸 🪁 🧩 🎲 🪄 💎 🗝️ 🎄'
 };
-const FONTS=[['Redonda','ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif'],['Divertida','"Comic Sans MS","Chalkboard SE","Comic Neue",cursive'],['Clássica','Georgia,"Times New Roman",serif'],['À mão','"Segoe Script","Bradley Hand","Snell Roundhand",cursive'],['Forte','Impact,"Arial Black",sans-serif'],['Máquina','"Courier New",Courier,monospace']];
-const IDEAS=[['Um dinossauro a comer gelado','A dinosaur eating ice cream'],['A tua casa na lua','Your house on the moon'],['Um peixe de chapéu','A fish wearing a hat'],['A família num piquenique','The family having a picnic'],['Um carro que voa','A car that flies'],['Um monstro muito simpático','A very friendly monster'],['O bolo mais alto do mundo','The tallest cake in the world'],['Um jardim com flores gigantes','A garden with giant flowers'],['Um robô que arruma os brinquedos','A robot that tidies the toys'],['O fundo do mar','The bottom of the sea'],['Um castelo de chocolate','A chocolate castle'],['O teu animal preferido a andar de bicicleta','Your favourite animal riding a bike']];
+const FONTS=[['ui-rounded,"SF Pro Rounded",Nunito,system-ui,sans-serif','Redonda','Round','Rund'],['"Comic Sans MS","Chalkboard SE","Comic Neue",cursive','Divertida','Funny','Lustig'],['Georgia,"Times New Roman",serif','Clássica','Classic','Klassisch'],['"Segoe Script","Bradley Hand","Snell Roundhand",cursive','À mão','Handwriting','Handschrift'],['Impact,"Arial Black",sans-serif','Forte','Strong','Kräftig'],['"Courier New",Courier,monospace','Máquina','Typewriter','Schreibmaschine']];
+const IDEAS=[['Um dinossauro a comer gelado','A dinosaur eating ice cream','Ein Dinosaurier isst Eis'],['A tua casa na lua','Your house on the moon','Dein Haus auf dem Mond'],['Um peixe de chapéu','A fish wearing a hat','Ein Fisch mit Hut'],['A família num piquenique','The family having a picnic','Die Familie beim Picknick'],['Um carro que voa','A car that flies','Ein fliegendes Auto'],['Um monstro muito simpático','A very friendly monster','Ein sehr liebes Monster'],['O bolo mais alto do mundo','The tallest cake in the world','Der höchste Kuchen der Welt'],['Um jardim com flores gigantes','A garden with giant flowers','Ein Garten mit riesigen Blumen'],['Um robô que arruma os brinquedos','A robot that tidies the toys','Ein Roboter, der die Spielsachen aufräumt'],['O fundo do mar','The bottom of the sea','Der Meeresgrund'],['Um castelo de chocolate','A chocolate castle','Ein Schloss aus Schokolade'],['O teu animal preferido a andar de bicicleta','Your favourite animal riding a bike','Dein Lieblingstier fährt Fahrrad']];
 
 /* ---------- state ---------- */
 const cBg=$('#cBg'),cPaint=$('#cPaint'),cLive=$('#cLive'),cTop=$('#cTop'),paper=$('#paper'),stage=$('#stage');
@@ -312,7 +317,7 @@ function drawArt(g,name,w=W,h=H,lw=7){
 }
 
 /* ---------- objects (emoji and text) ---------- */
-const fontOf=o=>o.type==='emoji'?`${o.size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`:`bold ${o.size}px ${FONTS[o.font][1]}`;
+const fontOf=o=>o.type==='emoji'?`${o.size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`:`bold ${o.size}px ${FONTS[o.font][0]}`;
 function measure(o){top_.font=fontOf(o);return{w:Math.max(top_.measureText(o.value).width,o.size*.6),h:o.size*1.2}}
 function drawObj(g,o){
   g.save();g.translate(o.x,o.y);g.rotate(o.rot*Math.PI/180);if(o.flip)g.scale(-1,1);
@@ -479,7 +484,7 @@ function compose(){
   const c_=newCanvas(),g=c_.getContext('2d');
   drawPaper(g,paperKind);g.drawImage(cPaint,0,0);drawArt(g,pageArt);objs.forEach(o=>drawObj(g,o));
   const name=$('#artist').value.trim();
-  if(name){g.font='bold 34px '+FONTS[1][1];g.textAlign='right';g.textBaseline='bottom';g.lineWidth=7;g.strokeStyle='#fff';g.lineJoin='round';g.strokeText(name,W-24,H-18);g.fillStyle='#27244a';g.fillText(name,W-24,H-18)}
+  if(name){g.font='bold 34px '+FONTS[1][0];g.textAlign='right';g.textBaseline='bottom';g.lineWidth=7;g.strokeStyle='#fff';g.lineJoin='round';g.strokeText(name,W-24,H-18);g.fillStyle='#27244a';g.fillText(name,W-24,H-18)}
   return c_;
 }
 
@@ -555,21 +560,21 @@ function markPage(){
   $('#land').classList.toggle('on',W>H);$('#port').classList.toggle('on',H>W);
 }
 function buildTools(){
-  $('#tools').replaceChildren(...TOOLS.map(([id,ic,pt,en])=>{const b=el('button',{innerHTML:`<b>${ic}</b>${lang==='pt'?pt:en}`,onclick:()=>{setTool(id);beep(440);if(id==='move')toast(t('move'))}});b.dataset.tool=id;return b}));
+  $('#tools').replaceChildren(...TOOLS.map(([id,ic,pt,en,de])=>{const b=el('button',{innerHTML:`<b>${ic}</b>${pick(pt,en,de)}`,onclick:()=>{setTool(id);beep(440);if(id==='move')toast(t('move'))}});b.dataset.tool=id;return b}));
 }
 function buildEmoji(){
   $('#emoCats').replaceChildren(...Object.keys(EMOJI).map(k=>el('button',{textContent:k,className:k===emoCat?'on':'',onclick:()=>{emoCat=k;buildEmoji()}})));
   $('#emoGrid').replaceChildren(...EMOJI[emoCat].split(' ').map(x=>el('button',{textContent:x,className:x===emoji?'on':'',onclick:()=>{emoji=x;buildEmoji();setTool('sticker');beep(660)}})));
 }
 function applyLang(){
-  document.documentElement.lang=lang==='pt'?'pt-PT':'en';document.title=t('title');
+  document.documentElement.lang=pick('pt-PT','en','de');document.title=t('title');
   $$('[data-t]').forEach(n=>n.textContent=t(n.dataset.t));
   $$('[data-title]').forEach(n=>{n.title=t(n.dataset.title);n.setAttribute('aria-label',n.title)});
   $('#txt').placeholder=t('typeHere');$('#emoOwn').placeholder=t('ownEmoji');$('#artist').placeholder=t('name');
-  $('#lang').textContent=lang==='pt'?'🇬🇧 EN':'🇵🇹 PT';
-  buildTools();setTool(tool);
+  $$('#fonts button').forEach((b,i)=>b.textContent=pick(...FONTS[i].slice(1)));
+  $('#lang').value=lang;buildTools();setTool(tool);
 }
-$('#lang').onclick=()=>{lang=lang==='pt'?'en':'pt';store.set('lang',lang);applyLang()};
+$('#lang').onchange=ev=>{lang=ev.target.value;store.set('lang',lang);$('#idea').hidden=true;applyLang()};
 
 $('#swatches').replaceChildren(...COLORS.map(x=>{const b=el('button',{onclick:()=>{setColor(x);$('#rainbow').checked=false;updateDot();if(tool==='eraser'||tool==='picker')setTool('crayon');beep(300+COLORS.indexOf(x)*30)}});b.style.background=x;b.dataset.c=x;b.setAttribute('aria-label',x);return b}));
 $('#custom').oninput=ev=>setColor(ev.target.value);
@@ -595,7 +600,7 @@ function addText(){
 }
 $('#addText').onclick=addText;
 $('#txt').onkeydown=ev=>{if(ev.key==='Enter')addText()};
-$('#fonts').replaceChildren(...FONTS.map(([n,f],i)=>{const b=el('button',{textContent:n,onclick:()=>{font=i;$$('#fonts button').forEach((x,j)=>x.classList.toggle('on',j===i));if(sel?.type==='text'){sel.font=i;renderTop();changed()}}});b.style.fontFamily=f;if(!i)b.className='on';return b}));
+$('#fonts').replaceChildren(...FONTS.map(([f],i)=>{const b=el('button',{onclick:()=>{font=i;$$('#fonts button').forEach((x,j)=>x.classList.toggle('on',j===i));if(sel?.type==='text'){sel.font=i;renderTop();changed()}}});b.style.fontFamily=f;if(!i)b.className='on';return b}));
 $('#emoOwn').onchange=ev=>{const v=ev.target.value.trim();if(!v)return;emoji=v;setTool('sticker');buildEmoji();toast(v)};
 
 /* paper */
@@ -606,7 +611,7 @@ $('#artist').oninput=ev=>store.set('artist',ev.target.value);
 
 /* fun buttons */
 let idea=-1;
-$('#bIdea').onclick=()=>{idea=(idea+1+Math.floor(Math.random()*(IDEAS.length-1)))%IDEAS.length;$('#ideaText').textContent='💡 '+IDEAS[idea][lang==='pt'?0:1];$('#idea').hidden=false;beep(523);beep(784,.15,'triangle',.1)};
+$('#bIdea').onclick=()=>{idea=(idea+1+Math.floor(Math.random()*(IDEAS.length-1)))%IDEAS.length;$('#ideaText').textContent='💡 '+pick(...IDEAS[idea]);$('#idea').hidden=false;beep(523);beep(784,.15,'triangle',.1)};
 $('#ideaClose').onclick=()=>$('#idea').hidden=true;
 $('#bDice').onclick=()=>{const pool=COLORS.filter(x=>x!==color&&x!=='#ffffff');setColor(pool[Math.random()*pool.length|0]);if(tool==='eraser')setTool('crayon');beep(900)};
 $('#bStamps').onclick=()=>{checkpoint();for(let i=0;i<12;i++)addObj({type:'emoji',value:emoji,size:50+Math.random()*90,x:60+Math.random()*(W-120),y:60+Math.random()*(H-120),rot:Math.round(Math.random()*60-30)});renderTop();changed();[523,659,784,1047].forEach((f,i)=>beep(f,.1,'triangle',i*.07))};
@@ -664,7 +669,7 @@ $('#gallery').onclick=()=>{renderGallery();$('#dGal').showModal()};
 $('#galClose').onclick=()=>$('#dGal').close();
 
 /* share and export */
-const fileName=ext=>{const d=new Date(),n=$('#artist').value.trim().replace(/[^\p{L}\p{N} _-]/gu,'');return `${n?n+' - ':''}desenho ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.${ext}`};
+const fileName=ext=>{const d=new Date(),n=$('#artist').value.trim().replace(/[^\p{L}\p{N} _-]/gu,'');return `${n?n+' - ':''}${t('file')} ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.${ext}`};
 function download(blob,name){const u=URL.createObjectURL(blob),a=el('a',{href:u,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
 let ready=null;
 const toBlob=(cv,type,q)=>new Promise(ok=>cv.toBlob(ok,type,q));
