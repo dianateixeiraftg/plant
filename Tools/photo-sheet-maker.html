@@ -28,6 +28,15 @@ h2{margin:0 0 10px;font-size:15px;font-weight:650}
 label.f{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut)}
 select,input[type=number]{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 7px;min-width:0}
 input[type=number]{width:72px}
+input[type=text]{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-width:0}
+.lib{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.lib-i{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:8px}
+.lib-i img{width:44px;height:60px;object-fit:cover;border-radius:4px;background:var(--bg);flex:none}
+.lt{flex:1;min-width:0;display:flex;flex-direction:column}
+.lt b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lt span{font-size:12px;color:var(--mut)}
+.la{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:200px}
+.la button{padding:2px 8px;font-size:12.5px}
 input[type=color]{width:48px;height:32px;padding:1px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 button{font:inherit;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:6px 11px;cursor:pointer}
 button:hover{border-color:var(--acc)}
@@ -71,6 +80,10 @@ button:focus-visible,select:focus-visible,input:focus-visible,.drop:focus-within
 .slot.empty{border:2px dashed rgba(0,0,0,.4);background:rgba(120,130,140,.12)}
 .slot.active{border:3px solid #3b8ee0}
 .slot.over{background:rgba(59,142,224,.3)}
+.slot.free .mv{display:none;position:absolute;top:2px;width:22px;height:22px;line-height:22px;text-align:center;background:rgba(0,0,0,.7);color:#fff;border-radius:50%;font-size:13px;font-style:normal;cursor:pointer}
+.slot.free .mv.n{right:2px}.slot.free .mv.p{left:2px}
+.slot.free:hover .mv{display:block}
+@media (hover:none){.slot.free .mv{display:block}}
 button.tg[aria-pressed=true]{background:var(--acc);color:var(--accInk);border-color:var(--acc)}
 button.danger{color:var(--bad);border-color:var(--bad)}
 button:disabled{opacity:.45;cursor:default}
@@ -116,6 +129,12 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
         <button id="allSame" title="Give every photo the size of the first one">All same size as first</button>
         <button id="clearProj" class="danger">Clear project</button>
       </div>
+      <div class="row" id="allFx" style="margin:8px 0 0;align-items:center">
+        <span class="hint" style="margin:0">All photos:</span>
+        <button id="fxNone" class="tg" aria-pressed="false" title="Remove B&amp;W / sepia from every photo">Original</button>
+        <button id="fxBw" class="tg" aria-pressed="false">B&amp;W</button>
+        <button id="fxSepia" class="tg" aria-pressed="false">Sepia</button>
+      </div>
       <div id="list"></div>
       <p class="hint" id="hintSheet">Give each photo a print size and a number of copies. They are packed onto the sheet to waste as little paper as possible.</p>
       <div id="freeBar" class="row" style="margin-top:10px" hidden>
@@ -130,6 +149,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
       <div class="row">
         <button id="auto">Auto-fill slots</button>
         <button id="clear">Clear slots</button>
+        <button id="addPage">Add another sheet</button>
         <label class="f">Crop
           <select id="cfit"><option value="fill">Fill the frame</option><option value="fit">Whole photo</option></select>
         </label>
@@ -141,7 +161,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
         <button data-edit="crop">Crop…</button>
       </div>
       <p class="hint">Rotate, B&amp;W, sepia and crop apply to the photo in the selected slot. Your original files are never changed.</p>
-      <p class="hint">Click a slot on the preview, then click a photo to put it there. You can also drag a photo (or a file) onto a slot.</p>
+      <p class="hint">Click a slot on the preview, then click a photo to put it there. You can also drag a photo (or a file) onto a slot. More sheets are added automatically when you add more photos than slots.</p>
     </section>
 
     <section class="panel">
@@ -150,13 +170,38 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
         <label class="f">Paper
           <select id="orient"><option value="p">10 × 15 cm portrait</option><option value="l">15 × 10 cm landscape</option></select>
         </label>
-        <label class="f">Edge margin (mm)<input type="number" id="margin" value="3" min="0" max="15" step="0.5"></label>
         <label class="f">Gap (mm)<input type="number" id="gap" value="1.5" min="0" max="10" step="0.5"></label>
         <label class="f">Background<input type="color" id="bg" value="#ffffff"></label>
       </div>
+      <div class="row">
+        <label class="f">Top margin (mm)<input type="number" id="mT" value="3" min="0" max="40" step="0.5"></label>
+        <label class="f">Right (mm)<input type="number" id="mR" value="3" min="0" max="40" step="0.5"></label>
+        <label class="f">Bottom (mm)<input type="number" id="mB" value="3" min="0" max="40" step="0.5"></label>
+        <label class="f">Left (mm)<input type="number" id="mL" value="3" min="0" max="40" step="0.5"></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="mLink" checked> Same margin on all sides</label>
       <label class="chk"><input type="checkbox" id="cut"> Thin border around each photo</label>
       <label class="chk"><input type="checkbox" id="meta" checked> Keep original photo metadata (date, camera, location)</label>
       <p class="hint">Metadata is copied from the first photo on each sheet, and only from JPEG originals. The JPG is 1181 × 1772 px at 300 dpi.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Project</h2>
+      <div class="row" style="margin-top:0;align-items:flex-end">
+        <label class="f" style="flex:1;min-width:150px">Project name<input type="text" id="projName" placeholder="e.g. Christmas 10×15"></label>
+        <button id="saveLib" class="primary" title="Keep this project in the browser so you can open it later">Save</button>
+        <button id="saveLibNew" title="Keep the saved version as it is and store this as a new project">Save as new</button>
+      </div>
+      <div class="lib" id="lib"></div>
+      <div class="row">
+        <button id="saveProj" title="Download everything as one file you can import on any device">Save as file (.json)</button>
+        <button id="impProj">Import project…</button>
+        <button id="expHtml">Export HTML</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="incOrig" checked> Include the original photos in exported HTML (so it can be imported again)</label>
+      <label class="chk"><input type="checkbox" id="embedJpg" checked> Embed the project in the first sheet's JPG (so the JPG can be imported again; makes the file larger)</label>
+      <p class="hint">“Save” keeps the project in this browser with its photos, layout, settings and finished sheets, so you can open it again later. Every saved project can be downloaded as JPG or HTML. “Save as file” and “Import project” move a project to another device or browser. Import opens a .json file, an exported HTML, or a JPG with an embedded project. You can also drop such a file anywhere on the page.</p>
+      <input type="file" id="projFile" accept=".json,.html,.htm,.jpg,.jpeg,image/jpeg" hidden>
     </section>
   </div>
 
@@ -243,11 +288,11 @@ function addBlob(blob, name, preferred) {
     try { exif = findExif(new Uint8Array(await blob.slice(0, 262144).arrayBuffer())); } catch (e) {}
     const url = URL.createObjectURL(blob), img = new Image();
     img.onload = () => {
-      const p = { id: ++uid, name, url, img, exif, size: "5x7", cw: 5, ch: 7, copies: 1, fit: "fill", rot: 0, filter: "none", crop: [0, 0, 1, 1], ignore: false };
+      const p = { id: ++uid, name, url, img, exif, blob, size: "5x7", cw: 5, ch: 7, copies: 1, fit: "fill", rot: 0, filter: "none", crop: [0, 0, 1, 1], ignore: false };
       photos.push(p);
       if (mode === "collage") {
         if (preferred != null) { slots[preferred] = p.id; active = preferred; }
-        else { const e = slots.findIndex(s => !s); if (e >= 0) { slots[e] = p.id; active = e; } }
+        else { let e = slots.findIndex(s => !s); if (e < 0) { e = slots.length; addPage(); } slots[e] = p.id; active = e; }
       }
       buildList(); render(); res(true);
     };
@@ -278,15 +323,16 @@ async function handleDrop(e, pref) {
   e.preventDefault(); $("drop").classList.remove("over");
   const dt = e.dataTransfer, pid = dt.getData("text/x-photo-id");
   if (pid && pref != null) { slots[pref] = +pid; active = pref; buildList(); render(); return; }
+  const pf = [...dt.files].find(f => /\.(json|html?)$/i.test(f.name)); if (pf) { importFile(pf); return; }
   const files = [...dt.files].filter(f => f.type.startsWith("image/")), urls = files.length ? [] : dropUrls(dt);
-  if (files.length) { files.forEach((f, i) => addBlob(f, f.name, i ? null : pref)); return; }
+  if (files.length) { files.forEach((f, i) => addFileSmart(f, i ? null : pref)); return; }
   if (!urls.length) { toast("Nothing to add. Drop image files, or photos from another web page."); return; }
   toast("Loading…");
   let first = true;
   for (const u of urls) { await addRemote(u, first ? pref : null); first = false; }
   if ($("msg").textContent === "Loading…") toast("");
 }
-$("file").addEventListener("change", e => { [...e.target.files].forEach(f => addBlob(f, f.name, null)); e.target.value = ""; });
+$("file").addEventListener("change", e => { [...e.target.files].forEach(f => addFileSmart(f, null)); e.target.value = ""; });
 window.addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
 window.addEventListener("dragleave", e => { if (!e.relatedTarget) $("drop").classList.remove("over"); });
 window.addEventListener("drop", e => handleDrop(e, null));
@@ -298,7 +344,7 @@ function setMode(m) {
   [["sheet", "tSheet"], ["collage", "tCollage"], ["free", "tFree"]].forEach(([k, id]) => $(id).setAttribute("aria-pressed", m === k));
   $("collagePanel").hidden = m !== "collage"; $("freeBar").hidden = m !== "free"; $("allSame").hidden = m === "collage"; $("hintSheet").hidden = m === "collage";
   $("hintSheet").textContent = m === "free"
-    ? "Pick a size for each photo, then drag the photos on the preview to place them. Double-click a photo to turn it 90°. “Align side by side” lines them up in rows with the gap you set."
+    ? "Pick a size for each photo, then drag the photos on the preview to place them. Double-click a photo to turn it 90°. “Align side by side” lines them up in rows with the gap you set. Photos that do not fit move to a new sheet; the arrows on a photo send it to another sheet."
     : "Give each photo a print size and a number of copies. They are packed onto the sheet to waste as little paper as possible.";
   if (m === "collage" && !slots.some(Boolean)) autoFill();
   if (m === "free" && !Object.keys(pos).length) autoArrange();
@@ -314,17 +360,22 @@ function buildTpls() {
 const cellsOf2 = cs => cs.map(c => $("orient").value === "l" ? [c[1], c[0], c[3], c[2]] : c);
 $("tpls").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  tpl = +b.dataset.t; const n = TPLS[tpl][1].length;
-  slots = Array.from({ length: n }, (_, i) => slots[i] || null); active = Math.min(active, n - 1);
+  const oldN = TPLS[tpl][1].length, pages = Math.max(1, Math.ceil(slots.length / oldN));
+  tpl = +b.dataset.t; const n = TPLS[tpl][1].length, ns = [];
+  for (let pg = 0; pg < pages; pg++) for (let i = 0; i < n; i++) ns.push(i < oldN ? slots[pg * oldN + i] || null : null);
+  slots = ns; active = Math.min(active, slots.length - 1);
   buildTpls(); buildList(); render();
 });
+function addPage() { for (let i = 0; i < TPLS[tpl][1].length; i++) slots.push(null); }
+function trimPages() { const n = TPLS[tpl][1].length; while (slots.length > n && slots.slice(-n).every(v => !v) && active < slots.length - n) slots.length -= n; }
 function autoFill() {
-  const used = new Set(slots.filter(Boolean));
-  const free = photos.filter(p => !used.has(p.id));
-  slots = slots.map(s => s || (free.length ? free.shift().id : null));
+  const used = new Set(slots.filter(Boolean)), free = photos.filter(p => !used.has(p.id));
+  slots = slots.map(v => v || (free.length ? free.shift().id : null));
+  while (free.length) { const n = TPLS[tpl][1].length; for (let i = 0; i < n; i++) slots.push(free.length ? free.shift().id : null); }
 }
 $("auto").onclick = () => { autoFill(); buildList(); render(); };
-$("clear").onclick = () => { slots = slots.map(() => null); active = 0; buildList(); render(); };
+$("clear").onclick = () => { slots = new Array(TPLS[tpl][1].length).fill(null); active = 0; buildList(); render(); };
+$("addPage").onclick = () => { addPage(); active = slots.length - TPLS[tpl][1].length; buildList(); render(); };
 $("cfit").addEventListener("change", render);
 
 /* ---------- photo list ---------- */
@@ -382,7 +433,7 @@ function onField(e) {
 $("list").addEventListener("click", e => {
   const el = e.target.closest("[data-act]"); if (!el) return;
   const id = el.closest("[data-id]").dataset.id, p = byId(id), act = el.dataset.act;
-  if (act === "del") { URL.revokeObjectURL(p.url); photos = photos.filter(x => x !== p); slots = slots.map(s => s === p.id ? null : s); }
+  if (act === "del") { URL.revokeObjectURL(p.url); photos = photos.filter(x => x !== p); slots = slots.map(s => s === p.id ? null : s); trimPages(); }
   else if (act === "fill") fillSheet(p);
   else if (["rot", "bw", "sepia", "crop", "ignore", "same", "turn"].includes(act)) editPhoto(p, act);
   else if (act === "use") {
@@ -392,13 +443,17 @@ $("list").addEventListener("click", e => {
   buildList(); render();
 });
 $("list").addEventListener("dragstart", e => { const t = e.target.closest(".ti"); if (t) e.dataTransfer.setData("text/x-photo-id", t.dataset.id); });
-["orient", "margin", "gap", "cut", "bg"].forEach(id => $(id).addEventListener("input", () => { if (id === "orient") buildTpls(); render(); }));
+["orient", "gap", "cut", "bg"].forEach(id => $(id).addEventListener("input", () => { if (id === "orient") buildTpls(); render(); }));
+const MIDS = ["mT", "mR", "mB", "mL"];
+MIDS.forEach(id => $(id).addEventListener("input", () => { if ($("mLink").checked) MIDS.forEach(o => { if (o !== id) $(o).value = $(id).value; }); render(); }));
+$("mLink").addEventListener("change", () => { if ($("mLink").checked) MIDS.forEach(o => { $(o).value = $("mT").value; }); render(); });
 
 /* ---------- geometry ---------- */
 function settings() {
   const L = $("orient").value === "l", W = L ? 150 : 100, H = L ? 100 : 150;
-  const m = Math.max(0, parseFloat($("margin").value) || 0), g = Math.max(0, parseFloat($("gap").value) || 0);
-  return { W, H, m, g, uw: W - 2 * m, uh: H - 2 * m };
+  const mm = id => Math.min(40, Math.max(0, parseFloat($(id).value) || 0));
+  const mt = mm("mT"), mr = mm("mR"), mb = mm("mB"), ml = mm("mL"), g = Math.max(0, parseFloat($("gap").value) || 0);
+  return { W, H, mt, mr, mb, ml, g, uw: W - ml - mr, uh: H - mt - mb };
 }
 function dimsMM(p) {
   let a, b;
@@ -413,7 +468,7 @@ function cellRects(S) {
   const g = S.g / 2;
   return cellsOf().map(([x, y, w, h]) => {
     const l = x < EPS ? 0 : g, t = y < EPS ? 0 : g, r = x + w > 1 - EPS ? 0 : g, b = y + h > 1 - EPS ? 0 : g;
-    return { x: S.m + x * S.uw + l, y: S.m + y * S.uh + t, w: w * S.uw - l - r, h: h * S.uh - t - b };
+    return { x: S.ml + x * S.uw + l, y: S.mt + y * S.uh + t, w: w * S.uw - l - r, h: h * S.uh - t - b };
   });
 }
 
@@ -501,7 +556,7 @@ function addSheetEl(c, S, caption, overlays) {
 function render() {
   const S = settings(); $("sheets").innerHTML = ""; $("warn").innerHTML = ""; canvases = []; metas = [];
   if (mode === "sheet") renderSheet(S); else if (mode === "free") renderFree(S); else renderCollage(S);
-  $("dl").disabled = $("pr").disabled = !canvases.length; syncEdit();
+  $("dl").disabled = $("pr").disabled = $("expHtml").disabled = !canvases.length; syncEdit(); syncAllFx();
 }
 function renderSheet(S) {
   const items = buildItems();
@@ -509,33 +564,37 @@ function renderSheet(S) {
   const r = pack(items, S, 120);
   r.bins.forEach((b, i) => {
     const [c, x] = newCanvas(S); canvases.push(c); metas.push(b.placed[0].it.p);
-    for (const q of b.placed) drawPhoto(x, srcOf(q.it.p), S.m + q.x, S.m + q.y, q.w - S.g, q.h - S.g, q.rot, q.it.p.fit);
+    for (const q of b.placed) drawPhoto(x, srcOf(q.it.p), S.ml + q.x, S.mt + q.y, q.w - S.g, q.h - S.g, q.rot, q.it.p.fit);
     const used = b.placed.reduce((s, q) => s + (q.w - S.g) * (q.h - S.g), 0) / (S.W * S.H) * 100;
     addSheetEl(c, S, "Sheet " + (i + 1) + ": " + b.placed.length + (b.placed.length === 1 ? " photo, " : " photos, ") + Math.round(used) + "% of the paper used");
   });
   const n = items.length - r.lost.length;
   $("sum").textContent = n + (n === 1 ? " photo on " : " photos on ") + r.bins.length + (r.bins.length === 1 ? " sheet" : " sheets");
-  if (r.lost.length) $("warn").innerHTML = '<div class="warn">Too large for the sheet and left out: ' + esc([...new Set(r.lost.map(i => i.p.name))].join(", ")) + '. Pick a smaller size or reduce the margin.</div>';
+  if (r.lost.length) $("warn").innerHTML = '<div class="warn">Too large for the sheet and left out: ' + esc([...new Set(r.lost.map(i => i.p.name))].join(", ")) + '. Pick a smaller size or reduce the margins.</div>';
 }
 function renderCollage(S) {
-  const rects = cellRects(S), [c, x] = newCanvas(S), ov = [];
-  rects.forEach((q, i) => {
-    const p = byId(slots[i]);
-    if (p) drawPhoto(x, srcOf(p), q.x, q.y, q.w, q.h, false, $("cfit").value);
-    const d = document.createElement("div");
-    d.className = "slot" + (p ? "" : " empty") + (i === active ? " active" : ""); d.dataset.i = i;
-    d.style.cssText = `left:${q.x / S.W * 100}%;top:${q.y / S.H * 100}%;width:${q.w / S.W * 100}%;height:${q.h / S.H * 100}%`;
-    if (!p) d.textContent = "+";
-    d.onclick = () => { active = i; document.querySelectorAll(".slot").forEach(s => s.classList.toggle("active", +s.dataset.i === active)); if (!photos.length) $("file").click(); };
-    d.ondragover = e => { e.preventDefault(); e.stopPropagation(); d.classList.add("over"); };
-    d.ondragleave = () => d.classList.remove("over");
-    d.ondrop = e => { e.stopPropagation(); handleDrop(e, i); };
-    ov.push(d);
-  });
-  const filled = slots.filter(Boolean).length;
-  if (filled) { canvases.push(c); metas.push(byId(slots.find(Boolean))); }
-  addSheetEl(c, S, filled + " of " + slots.length + " slots filled", ov);
-  $("sum").textContent = photos.length ? filled + " of " + slots.length + " slots filled" : "Add photos, then click a slot to place them";
+  const rects = cellRects(S), n = rects.length, pages = Math.max(1, Math.ceil(slots.length / n));
+  let total = 0;
+  for (let pg = 0; pg < pages; pg++) {
+    const [c, x] = newCanvas(S), ov = []; let filled = 0, first = null;
+    rects.forEach((q, i) => {
+      const f = pg * n + i, p = byId(slots[f]);
+      if (p) { drawPhoto(x, srcOf(p), q.x, q.y, q.w, q.h, false, $("cfit").value); filled++; first = first || p; }
+      const d = document.createElement("div");
+      d.className = "slot" + (p ? "" : " empty") + (f === active ? " active" : ""); d.dataset.i = f;
+      d.style.cssText = `left:${q.x / S.W * 100}%;top:${q.y / S.H * 100}%;width:${q.w / S.W * 100}%;height:${q.h / S.H * 100}%`;
+      if (!p) d.textContent = "+";
+      d.onclick = () => { active = f; document.querySelectorAll(".slot").forEach(e => e.classList.toggle("active", +e.dataset.i === active)); syncEdit(); if (!photos.length) $("file").click(); };
+      d.ondragover = e => { e.preventDefault(); e.stopPropagation(); d.classList.add("over"); };
+      d.ondragleave = () => d.classList.remove("over");
+      d.ondrop = e => { e.stopPropagation(); handleDrop(e, f); };
+      ov.push(d);
+    });
+    total += filled;
+    if (filled) { canvases.push(c); metas.push(first); }
+    addSheetEl(c, S, "Sheet " + (pg + 1) + (pages > 1 ? " of " + pages : "") + ": " + filled + " of " + n + " slots filled", ov);
+  }
+  $("sum").textContent = photos.length ? total + (total === 1 ? " photo on " : " photos on ") + pages + (pages === 1 ? " sheet" : " sheets") : "Add photos, then click a slot to place them";
 }
 
 /* ---------- free layout: choose each size, drag to place ---------- */
@@ -543,65 +602,84 @@ let pos = {};
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function autoArrange() {
   const r = pack(buildItems(), settings(), 120); pos = {};
-  if (r.bins[0]) r.bins[0].placed.forEach(q => { pos[q.it.key] = { x: q.x, y: q.y, rot: q.rot }; });
+  r.bins.forEach((b, s) => b.placed.forEach(q => { pos[q.it.key] = { x: q.x, y: q.y, rot: q.rot, s }; }));
 }
 $("rearr").onclick = () => { autoArrange(); render(); };
-function alignAll() { // rows from the top-left, each photo right after the previous one, separated by exactly the gap
+function alignAll() { // rows from the top-left, each photo right after the previous one, separated by exactly the gap; flows onto new sheets
   const S = settings(), g = S.g, arr = [];
-  buildItems().forEach(it => { const q = pos[it.key]; if (q) arr.push({ it, q, w: q.rot ? it.h : it.w, h: q.rot ? it.w : it.h }); });
-  arr.sort((a, b) => Math.round(a.q.y / 5) - Math.round(b.q.y / 5) || a.q.x - b.q.x);
-  let x = 0, y = 0, rowH = 0;
+  buildItems().forEach(it => { const q = pos[it.key]; if (q && q.x != null) arr.push({ it, q, w: q.rot ? it.h : it.w, h: q.rot ? it.w : it.h }); });
+  arr.sort((a, b) => (a.q.s || 0) - (b.q.s || 0) || Math.round(a.q.y / 5) - Math.round(b.q.y / 5) || a.q.x - b.q.x);
+  let x = 0, y = 0, rowH = 0, sh = 0;
   for (const a of arr) {
+    if (a.w > S.uw + EPS || a.h > S.uh + EPS) { delete pos[a.it.key]; continue; }
     if (x > 0 && x + a.w > S.uw + EPS) { x = 0; y += rowH + g; rowH = 0; }
-    if (y + a.h > S.uh + EPS) { delete pos[a.it.key]; continue; } // no room in the rows: placed in free space instead
-    a.q.x = x; a.q.y = y; x += a.w + g; rowH = Math.max(rowH, a.h);
+    if (y + a.h > S.uh + EPS) { sh++; x = 0; y = 0; rowH = 0; }
+    a.q.x = x; a.q.y = y; a.q.s = sh; x += a.w + g; rowH = Math.max(rowH, a.h);
   }
 }
 $("alignBtn").onclick = () => { alignAll(); render(); };
 function renderFree(S) {
   const items = buildItems();
   if (!items.length) { $("sheets").innerHTML = '<div class="empty-msg">Add a photo to start your layout.</div>'; $("sum").textContent = "No photos yet"; return; }
-  const g = S.g, bin = new Bin(S.uw + g, S.uh + g), todo = [], lost = [], placed = [];
+  const g = S.g, bins = [], per = [], todo = [], lost = [], msgs = [];
+  const sheetBin = s => { while (bins.length <= s) { bins.push(new Bin(S.uw + g, S.uh + g)); per.push([]); } return bins[s]; };
   for (const it of items) {
     const q = pos[it.key];
-    if (!q) { todo.push(it); continue; }
+    if (!q || q.x == null) { todo.push(it); continue; }
     const w = q.rot ? it.h : it.w, h = q.rot ? it.w : it.h;
     if (w > S.uw + EPS || h > S.uh + EPS) { delete pos[it.key]; todo.push(it); continue; }
+    const s = q.s || 0; q.s = s;
     q.x = clamp(q.x, 0, S.uw - w); q.y = clamp(q.y, 0, S.uh - h);
-    bin.place({ x: q.x, y: q.y, w: w + g, h: h + g }); placed.push({ it, x: q.x, y: q.y, w, h, rot: q.rot, key: it.key });
+    sheetBin(s).place({ x: q.x, y: q.y, w: w + g, h: h + g }); per[s].push({ it, x: q.x, y: q.y, w, h, rot: q.rot, key: it.key });
   }
-  for (const it of todo) {
-    const f = bin.find(it.w + g, it.h + g, !it.p.lock);
-    if (!f) { lost.push(it); continue; }
-    bin.place(f); pos[it.key] = { x: f.x, y: f.y, rot: f.rot };
-    placed.push({ it, x: f.x, y: f.y, w: f.rot ? it.h : it.w, h: f.rot ? it.w : it.h, rot: f.rot, key: it.key });
+  for (const it of todo) { // photos without a spot (new, or sent to another sheet): first sheet with room, new sheets as needed
+    const turn = !it.p.lock;
+    if (!((it.w <= S.uw + EPS && it.h <= S.uh + EPS) || (turn && it.h <= S.uw + EPS && it.w <= S.uh + EPS))) { lost.push(it); continue; }
+    for (let s = (pos[it.key] && pos[it.key].s) || 0; ; s++) {
+      const f = sheetBin(s).find(it.w + g, it.h + g, turn);
+      if (f) {
+        bins[s].place(f); pos[it.key] = { x: f.x, y: f.y, rot: f.rot, s };
+        per[s].push({ it, x: f.x, y: f.y, w: f.rot ? it.h : it.w, h: f.rot ? it.w : it.h, rot: f.rot, key: it.key }); break;
+      }
+    }
   }
-  const [c, x] = newCanvas(S), ov = [];
-  placed.forEach(q => {
-    drawPhoto(x, srcOf(q.it.p), S.m + q.x, S.m + q.y, q.w, q.h, q.rot, q.it.p.fit);
-    const d = document.createElement("div"); d.className = "slot free";
-    const place = (nx, ny) => { d.style.left = (S.m + nx) / S.W * 100 + "%"; d.style.top = (S.m + ny) / S.H * 100 + "%"; };
-    place(q.x, q.y); d.style.width = q.w / S.W * 100 + "%"; d.style.height = q.h / S.H * 100 + "%"; d.title = "Drag to move, double-click to rotate";
-    d.onpointerdown = e => {
-      e.preventDefault(); d.setPointerCapture(e.pointerId);
-      const k = S.W / d.parentElement.getBoundingClientRect().width, sx = e.clientX, sy = e.clientY; let np = null;
-      d.onpointermove = ev => { np = [clamp(q.x + (ev.clientX - sx) * k, 0, S.uw - q.w), clamp(q.y + (ev.clientY - sy) * k, 0, S.uh - q.h)]; place(np[0], np[1]); };
-      d.onpointerup = () => { d.onpointermove = d.onpointerup = null; if (np) { pos[q.key].x = Math.round(np[0] * 2) / 2; pos[q.key].y = Math.round(np[1] * 2) / 2; render(); } };
-    };
-    d.ondblclick = () => { pos[q.key].rot = !pos[q.key].rot; render(); };
-    ov.push(d);
+  const shown = per.map((a, i) => a.length ? i : -1).filter(i => i >= 0);
+  shown.forEach((si, k) => {
+    const list = per[si], [c, x] = newCanvas(S), ov = [];
+    list.forEach(q => {
+      drawPhoto(x, srcOf(q.it.p), S.ml + q.x, S.mt + q.y, q.w, q.h, q.rot, q.it.p.fit);
+      const d = document.createElement("div"); d.className = "slot free";
+      const place = (nx, ny) => { d.style.left = (S.ml + nx) / S.W * 100 + "%"; d.style.top = (S.mt + ny) / S.H * 100 + "%"; };
+      place(q.x, q.y); d.style.width = q.w / S.W * 100 + "%"; d.style.height = q.h / S.H * 100 + "%"; d.title = "Drag to move, double-click to rotate";
+      d.onpointerdown = e => {
+        e.preventDefault(); d.setPointerCapture(e.pointerId);
+        const kk = S.W / d.parentElement.getBoundingClientRect().width, sx = e.clientX, sy = e.clientY; let np = null;
+        d.onpointermove = ev => { np = [clamp(q.x + (ev.clientX - sx) * kk, 0, S.uw - q.w), clamp(q.y + (ev.clientY - sy) * kk, 0, S.uh - q.h)]; place(np[0], np[1]); };
+        d.onpointerup = () => { d.onpointermove = d.onpointerup = null; if (np) { pos[q.key].x = Math.round(np[0] * 2) / 2; pos[q.key].y = Math.round(np[1] * 2) / 2; render(); } };
+      };
+      d.ondblclick = () => { pos[q.key].rot = !pos[q.key].rot; render(); };
+      const mk = (txt, cls, title, target) => {
+        const b = document.createElement("b"); b.className = "mv " + cls; b.textContent = txt; b.title = title;
+        b.onpointerdown = e => e.stopPropagation(); b.ondblclick = e => e.stopPropagation();
+        b.onclick = e => { e.stopPropagation(); pos[q.key] = { x: null, y: null, rot: q.rot, s: target }; render(); };
+        d.appendChild(b);
+      };
+      if (k > 0) mk("⇤", "p", "Move to the previous sheet", shown[k - 1]);
+      mk("⇥", "n", "Move to the next sheet", k < shown.length - 1 ? shown[k + 1] : si + 1);
+      ov.push(d);
+    });
+    canvases.push(c); metas.push(list[0].it.p);
+    const used = list.reduce((t, q) => t + q.w * q.h, 0) / (S.W * S.H) * 100;
+    addSheetEl(c, S, "Sheet " + (k + 1) + ": " + list.length + (list.length === 1 ? " photo, " : " photos, ") + Math.round(used) + "% of the paper used", ov);
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j];
+      if (a.x < b.x + b.w - EPS && b.x < a.x + a.w - EPS && a.y < b.y + b.h - EPS && b.y < a.y + a.h - EPS) { msgs.push("Sheet " + (k + 1) + ": some photos overlap. Drag them apart or press Auto-arrange."); i = list.length; break; }
+    }
   });
-  canvases.push(c); metas.push(placed[0] && placed[0].it.p);
-  const used = placed.reduce((s, q) => s + q.w * q.h, 0) / (S.W * S.H) * 100;
-  addSheetEl(c, S, placed.length + (placed.length === 1 ? " photo, " : " photos, ") + Math.round(used) + "% of the paper used", ov);
-  $("sum").textContent = placed.length + (placed.length === 1 ? " photo on the sheet" : " photos on the sheet");
-  let msg = "";
-  for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
-    const a = placed[i], b = placed[j];
-    if (a.x < b.x + b.w - EPS && b.x < a.x + a.w - EPS && a.y < b.y + b.h - EPS && b.y < a.y + a.h - EPS) msg = "Some photos overlap. Drag them apart or press Auto-arrange.";
-  }
-  if (lost.length) msg = "No room left for: " + [...new Set(lost.map(i => i.p.name))].join(", ") + ". Use a smaller size, fewer copies or a smaller margin.";
-  if (msg) $("warn").innerHTML = '<div class="warn">' + esc(msg) + '</div>';
+  const total = shown.reduce((t, si) => t + per[si].length, 0);
+  $("sum").textContent = total + (total === 1 ? " photo on " : " photos on ") + shown.length + (shown.length === 1 ? " sheet" : " sheets");
+  if (lost.length) msgs.push("Too large for the sheet and left out: " + [...new Set(lost.map(i => i.p.name))].join(", ") + ". Use a smaller size or smaller margins.");
+  if (msgs.length) $("warn").innerHTML = msgs.map(m => '<div class="warn">' + esc(m) + '</div>').join("");
 }
 
 /* ---------- non-destructive edits: rotate, B&W, sepia, crop (originals are never modified) ---------- */
@@ -661,19 +739,25 @@ function syncEdit() {
   });
 }
 $("cedit").addEventListener("click", e => { const a = e.target.dataset.edit, p = byId(slots[active]); if (a && p) editPhoto(p, a); });
+function setAllFilter(f) { photos.forEach(p => { p.filter = f; }); buildList(); render(); }
+function syncAllFx() {
+  const f = photos.length && photos.every(p => p.filter === photos[0].filter) ? photos[0].filter : null;
+  [["fxNone", "none"], ["fxBw", "bw"], ["fxSepia", "sepia"]].forEach(([id, v]) => { $(id).setAttribute("aria-pressed", f === v); $(id).disabled = !photos.length; });
+}
+$("fxNone").onclick = () => setAllFilter("none"); $("fxBw").onclick = () => setAllFilter("bw"); $("fxSepia").onclick = () => setAllFilter("sepia");
 $("allSame").onclick = () => { const f = photos[0]; if (!f) return; photos.forEach(p => { p.size = f.size; p.cw = f.cw; p.ch = f.ch; }); buildList(); render(); };
 $("clearProj").onclick = () => {
   if (!photos.length) return;
   if (!confirm("Start a brand new project? All photos and the layout will be removed (your original files are not affected).")) return;
   photos.forEach(p => URL.revokeObjectURL(p.url));
-  photos = []; slots = slots.map(() => null); active = 0; pos = {}; canvases = []; metas = []; toast("");
+  photos = []; slots = new Array(TPLS[tpl][1].length).fill(null); active = 0; pos = {}; canvases = []; metas = []; toast(""); curId = null; $("projName").value = "";
   buildList(); render();
 };
 
 /* crop editor */
 let cropP = null, cbox = [0, 0, 1, 1];
 function slotRatio(p) {
-  if (mode === "collage") { const r = cellRects(settings())[active]; return r.w / r.h; }
+  if (mode === "collage") { const r = cellRects(settings())[active % TPLS[tpl][1].length]; return r.w / r.h; }
   const [w, h] = dimsMM(p); return w / h;
 }
 function drawBox() { const [x, y, w, h] = cbox; $("cbox").style.cssText = `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%`; }
@@ -718,47 +802,269 @@ $("cReset").onclick = () => { $("clock").checked = false; cbox = [0, 0, 1, 1]; d
 $("cCancel").onclick = () => $("cropDlg").close();
 $("cOk").onclick = () => { cropP.crop = cbox.map(v => +v.toFixed(4)); $("cropDlg").close(); buildList(); render(); };
 
-/* ---------- output ---------- */
-function buildJpegFiles() {
-  const S = settings();
-  return Promise.all(canvases.map((c, i) => new Promise((res, rej) => c.toBlob(async b => {
-    try {
-      if (!b) throw new Error("Could not create the image.");
-      const exif = $("meta").checked && metas[i] ? metas[i].exif : null;
-      const out = finishJpeg(await b.arrayBuffer(), exif, c.width, c.height);
-      const name = (mode === "collage" ? "collage-" : "photo-sheet-") + (i + 1) + "-" + S.W + "x" + S.H + "mm-300dpi.jpg";
-      res({ file: new File([out], name, { type: "image/jpeg" }), exif });
-    } catch (e) { rej(e); }
-  }, "image/jpeg", 0.95))));
+/* ---------- project: save, import, export HTML ---------- */
+const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+function saveBlob(blob, name) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
-function downloadFile(f) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(f);
-  a.download = f.name;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+function blobToDataURL(b) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); }); }
+function stateObj() {
+  return { app: "photo-sheet-maker", version: 2, mode, tpl, active, slots, pos, uid,
+    settings: { orient: $("orient").value, mt: $("mT").value, mr: $("mR").value, mb: $("mB").value, ml: $("mL").value, mlink: $("mLink").checked, gap: $("gap").value, bg: $("bg").value, cfit: $("cfit").value, cut: $("cut").checked, meta: $("meta").checked } };
 }
-$("dl").addEventListener("click", async () => {
+async function projectJSON(st = stateObj(), list = photos) {
+  const out = [];
+  for (const p of list) {
+    out.push(JSON.stringify({ id: p.id, name: p.name, type: p.blob.type, size: p.size, cw: p.cw, ch: p.ch, copies: p.copies, fit: p.fit,
+      rot: p.rot, filter: p.filter, crop: p.crop, ignore: p.ignore, lock: !!p.lock, data: await blobToDataURL(p.blob) }));
+  }
+  return JSON.stringify(st).slice(0, -1) + ',"photos":[' + out.join(",") + "]}";
+}
+$("saveProj").onclick = async () => {
+  if (!photos.length) { toast("Add some photos first, then save the project."); return; }
+  toast("Saving project…");
+  try { saveBlob(new Blob([await projectJSON()], { type: "application/json" }), "photo-project-" + stamp() + ".json"); toast("Project saved. Use “Import project” to open it again."); }
+  catch (e) { toast("The project could not be saved: " + e.message); }
+};
+async function loadProject(o) {
+  if (!o || o.app !== "photo-sheet-maker") throw new Error("this is not a Photo Sheet Maker project.");
+  if (photos.length && !confirm("Replace the current project with the opened one?")) return false;
+  toast("Importing…");
+  const np = [];
+  for (const q of o.photos || []) {
+    if (!q.data && !q.blob) throw new Error("this project does not contain the original photos.");
+    const blob = q.blob || await (await fetch(q.data)).blob(), url = URL.createObjectURL(blob);
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("a photo could not be read")); i.src = url; });
+    let exif = null;
+    if (q.exif64) { try { exif = Uint8Array.from(atob(q.exif64), c => c.charCodeAt(0)); } catch (e) {} }
+    else { try { exif = findExif(new Uint8Array(await blob.slice(0, 262144).arrayBuffer())); } catch (e) {} }
+    const { data, blob: _b, exif64, ...rest } = q;
+    np.push({ ...rest, url, img, exif, blob, rot: q.rot || 0, filter: q.filter || "none", crop: q.crop || [0, 0, 1, 1] });
+  }
+  photos.forEach(p => URL.revokeObjectURL(p.url));
+  photos = np; uid = Math.max(o.uid || 0, 0, ...np.map(p => p.id));
+  const st = o.settings || {};
+  ["orient", "gap", "bg", "cfit"].forEach(k => { if (st[k] != null) $(k).value = st[k]; });
+  if (st.margin != null) MIDS.forEach(id => { $(id).value = st.margin; }); // projects saved with a single margin
+  else [["mT", "mt"], ["mR", "mr"], ["mB", "mb"], ["mL", "ml"]].forEach(([id, k]) => { if (st[k] != null) $(id).value = st[k]; });
+  if (st.mlink != null) $("mLink").checked = !!st.mlink;
+  ["cut", "meta"].forEach(k => { if (st[k] != null) $(k).checked = !!st[k]; });
+  tpl = Math.min(Math.max(o.tpl | 0, 0), TPLS.length - 1);
+  slots = Array.isArray(o.slots) && o.slots.length ? o.slots : new Array(TPLS[tpl][1].length).fill(null);
+  active = o.active | 0; pos = o.pos || {};
+  buildTpls(); setMode(["sheet", "collage", "free"].includes(o.mode) ? o.mode : "sheet");
+  toast("Project opened: " + np.length + (np.length === 1 ? " photo." : " photos.")); return true;
+}
+$("impProj").onclick = () => $("projFile").click();
+function jpegBlob(i) {
+  const c = canvases[i];
+  return new Promise(res => c.toBlob(async b => {
+    const exif = $("meta").checked && metas[i] ? metas[i].exif : null;
+    res(new Blob([finishJpeg(await b.arrayBuffer(), exif, c.width, c.height)], { type: "image/jpeg" }));
+  }, "image/jpeg", .95));
+}
+function buildSheetsHtml(imgs, W, H, proj) {
+  const figs = imgs.map((u, i) => `<figure><img src="${u}" alt="Sheet ${i + 1}"><figcaption>Sheet ${i + 1}</figcaption></figure>`).join("");
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Photo sheets</title>
+<style>
+@page{size:${W}mm ${H}mm;margin:0}
+body{margin:0;background:#2a2f36;color:#e8edf2;font:15px system-ui,sans-serif}
+.bar{display:flex;gap:12px;align-items:center;padding:12px 16px}
+.bar button{font:inherit;padding:6px 14px;border-radius:6px;border:0;background:#6aa7dd;color:#0c1722;font-weight:600;cursor:pointer}
+.sheets{display:flex;flex-wrap:wrap;gap:22px;justify-content:center;padding:10px 16px 30px}
+figure{margin:0;text-align:center}
+figure img{display:block;width:min(92vw,${W > H ? 560 : 360}px);height:auto;background:#fff;box-shadow:0 3px 14px rgba(0,0,0,.55)}
+figcaption,figure a{display:inline-block;margin:8px 10px 0;font-size:13px;color:#c9d3dd}
+figure a{color:#8fc0ee}
+@media print{body{background:#fff}.bar,figcaption,figure a{display:none}.sheets{display:block;padding:0}
+figure img{width:${W}mm;height:${H}mm;box-shadow:none;page-break-after:always}figure:last-child img{page-break-after:auto}}
+</style></head><body>
+<div class="bar"><b>Photo sheets (${W / 10} × ${H / 10} cm)</b><button onclick="window.print()">Print</button></div>
+<div class="sheets">${figs}</div>
+<script>document.querySelectorAll("figure").forEach(function(f,i){var a=document.createElement("a");a.textContent="Download JPG";a.download="photo-sheet-"+(i+1)+".jpg";a.href=f.querySelector("img").src;f.appendChild(a);});<\/script>
+${proj ? '<script type="application/json" id="photo-project">' + proj + "<\/script>" : ""}
+</body></html>`;
+}
+$("expHtml").onclick = async () => {
   if (!canvases.length) return;
-  let items;
-  try { items = await buildJpegFiles(); } catch (e) { toast("Could not prepare the image: " + e.message); return; }
-  const files = items.map(x => x.file);
-  const onPhone = window.matchMedia("(pointer:coarse)").matches;
-  // On phones a plain download does not reach the photo gallery: use the system share sheet ("Save Image" / "Save to Photos").
-  if (onPhone && navigator.canShare && navigator.canShare({ files })) {
-    try {
-      await navigator.share({ files });
-      return;
-    } catch (e) {
-      if (e && e.name === "AbortError") return; // person closed the share sheet
-      toast("The share sheet did not open, so the file was downloaded instead.");
+  toast("Preparing HTML…");
+  try {
+    const S = settings(), imgs = [];
+    for (let i = 0; i < canvases.length; i++) imgs.push(await blobToDataURL(await jpegBlob(i)));
+    const proj = $("incOrig").checked && photos.length ? (await projectJSON()).replace(/</g, "\\u003c") : "";
+    saveBlob(new Blob([buildSheetsHtml(imgs, S.W, S.H, proj)], { type: "text/html" }), "photo-sheets-" + stamp() + ".html");
+    toast(proj ? "HTML exported. It can also be opened again with “Import project”." : "HTML exported.");
+  } catch (e) { toast("The HTML could not be exported: " + e.message); }
+};
+
+/* ---------- project inside a JPG (APP15 segments, ignored by printers and viewers) ---------- */
+const PSM = [0x50, 0x53, 0x4D, 0x50, 0x52, 0x4F, 0x4A, 0];
+async function downscaleJpeg(blob, max) {
+  const url = URL.createObjectURL(blob);
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("a photo could not be read")); i.src = url; });
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+  return new Promise(r => c.toBlob(r, "image/jpeg", .88));
+}
+async function compactProjectJSON(st, list) { // same as the project file, but photos are reduced to 1800 px so the JPG stays a sensible size
+  const out = [];
+  for (const p of list) {
+    let exif = null; try { exif = findExif(new Uint8Array(await p.blob.slice(0, 262144).arrayBuffer())); } catch (e) {}
+    out.push(JSON.stringify({ id: p.id, name: p.name, type: "image/jpeg", size: p.size, cw: p.cw, ch: p.ch, copies: p.copies, fit: p.fit,
+      rot: p.rot, filter: p.filter, crop: p.crop, ignore: p.ignore, lock: !!p.lock, data: await blobToDataURL(await downscaleJpeg(p.blob, 1800)),
+      exif64: exif ? (await blobToDataURL(new Blob([exif]))).split(",")[1] : null }));
+  }
+  return JSON.stringify(st).slice(0, -1) + ',"photos":[' + out.join(",") + "]}";
+}
+async function projectSegments(st, list) {
+  const bytes = new TextEncoder().encode(await compactProjectJSON(st, list)), CH = 60000, total = Math.ceil(bytes.length / CH), segs = [];
+  let n = 0;
+  for (let i = 0; i < total; i++) {
+    const ch = bytes.subarray(i * CH, (i + 1) * CH), len = 2 + 8 + 4 + ch.length, seg = new Uint8Array(2 + len);
+    seg.set([0xFF, 0xEF, len >> 8, len & 255, ...PSM, i >> 8, i & 255, total >> 8, total & 255]); seg.set(ch, 16); segs.push(seg); n += seg.length;
+  }
+  const all = new Uint8Array(n); let o = 0; segs.forEach(g => { all.set(g, o); o += g.length; });
+  return all;
+}
+function withProject(buf, extra) { // insert after the JFIF / EXIF headers
+  const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf); let i = 2;
+  while (u[i] === 0xFF && (u[i + 1] === 0xE0 || u[i + 1] === 0xE1)) i += 2 + ((u[i + 2] << 8) | u[i + 3]);
+  const out = new Uint8Array(u.length + extra.length); out.set(u.subarray(0, i)); out.set(extra, i); out.set(u.subarray(i), i + extra.length); return out;
+}
+function scanProject(u) { // -> { found, text }
+  if (u[0] !== 0xFF || u[1] !== 0xD8) return { found: false, text: null };
+  let i = 2, found = false, total = 0; const parts = [];
+  while (i + 4 < u.length && u[i] === 0xFF) {
+    const m = u[i + 1], l = (u[i + 2] << 8) | u[i + 3];
+    if (m === 0xDA) break;
+    if (m === 0xEF && PSM.every((v, k) => u[i + 4 + k] === v)) { found = true; total = (u[i + 14] << 8) | u[i + 15]; parts[(u[i + 12] << 8) | u[i + 13]] = u.subarray(i + 16, i + 2 + l); }
+    i += 2 + l;
+  }
+  if (!found || !total || parts.length < total || parts.some(x => !x)) return { found, text: null };
+  let n = 0; parts.forEach(x => { n += x.length; }); const all = new Uint8Array(n); let o = 0; parts.forEach(x => { all.set(x, o); o += x.length; });
+  return { found, text: new TextDecoder().decode(all) };
+}
+async function importFile(f) {
+  try {
+    let txt;
+    if (/\.jpe?g$/i.test(f.name) || f.type === "image/jpeg") {
+      txt = scanProject(new Uint8Array(await f.arrayBuffer())).text;
+      if (!txt) throw new Error("this JPG has no embedded project (it was saved with “Embed the project” switched off).");
+    } else {
+      txt = await f.text();
+      if (/\.html?$/i.test(f.name) || txt.trimStart().startsWith("<")) {
+        const a = txt.indexOf('id="photo-project">'); if (a < 0) throw new Error("this HTML file has no project data (it was exported without the original photos).");
+        txt = txt.slice(a + 19, txt.indexOf("<\/script>", a));
+      }
     }
+    if (await loadProject(JSON.parse(txt))) curId = null;
+  } catch (err) { toast("Could not import: " + err.message); }
+}
+$("projFile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) importFile(f); };
+async function addFileSmart(f, pref) { // a JPG that holds a project can be opened as a project instead of being added as a photo
+  if (f.type === "image/jpeg") {
+    try {
+      const u = new Uint8Array(await f.slice(0, 400000).arrayBuffer());
+      if (scanProject(u).found && confirm("“" + f.name + "” contains a saved Photo Sheet Maker project.\n\nOK = open the project\nCancel = add it as a normal photo")) { importFile(f); return; }
+    } catch (e) {}
   }
-  files.forEach((f, i) => setTimeout(() => downloadFile(f), i * 400));
-  if ($("meta").checked) {
-    const exif = items[0].exif;
-    toast(exif ? "Saved with the metadata of “" + metas[0].name + "”." : "Saved. The first photo has no metadata to copy (only JPEG originals carry it).");
-  }
+  addBlob(f, f.name, pref);
+}
+
+/* ---------- saved projects (kept in this browser) ---------- */
+let curId = null, dbp = null;
+function db() {
+  return dbp || (dbp = new Promise((res, rej) => {
+    const r = indexedDB.open("photo-sheet-maker", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("projects", { keyPath: "id" });
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  }));
+}
+async function dbx(m, fn) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction("projects", m), rq = fn(t.objectStore("projects"));
+    t.oncomplete = () => res(rq && rq.result); t.onerror = t.onabort = () => rej(t.error);
+  });
+}
+const dbPut = r => dbx("readwrite", s => s.put(r)), dbGet = id => dbx("readonly", s => s.get(id)), dbAll = () => dbx("readonly", s => s.getAll()), dbDel = id => dbx("readwrite", s => s.delete(id));
+const fname = n => (n || "project").replace(/[\\/:*?"<>|]+/g, "").trim().replace(/\s+/g, "-") || "project";
+async function saveToLibrary(asNew) {
+  if (!photos.length || !canvases.length) { toast("Add some photos first, then save the project."); return; }
+  const name = $("projName").value.trim() || "Project " + stamp();
+  toast("Saving…");
+  try {
+    const sheets = []; for (let i = 0; i < canvases.length; i++) sheets.push(await jpegBlob(i));
+    const S = settings(), c0 = canvases[0], k = 140 / Math.max(c0.width, c0.height), tc = document.createElement("canvas");
+    tc.width = Math.round(c0.width * k); tc.height = Math.round(c0.height * k); tc.getContext("2d").drawImage(c0, 0, 0, tc.width, tc.height);
+    const rec = {
+      id: !asNew && curId ? curId : "p" + Date.now().toString(36), name, updated: Date.now(), state: stateObj(), dims: { W: S.W, H: S.H },
+      photos: photos.map(p => ({ id: p.id, name: p.name, size: p.size, cw: p.cw, ch: p.ch, copies: p.copies, fit: p.fit, rot: p.rot, filter: p.filter, crop: p.crop, ignore: p.ignore, lock: !!p.lock, blob: p.blob })),
+      sheets, thumb: tc.toDataURL("image/jpeg", .7)
+    };
+    await dbPut(rec); curId = rec.id; $("projName").value = name;
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+    await renderLibrary(); toast("Saved “" + name + "”. You can open it again from the list below.");
+  } catch (e) { toast("The project could not be saved in this browser (" + e.message + "). Use “Save as file” instead."); }
+}
+$("saveLib").onclick = () => saveToLibrary(false);
+$("saveLibNew").onclick = () => saveToLibrary(true);
+async function renderLibrary() {
+  let list = [];
+  try { list = (await dbAll()) || []; } catch (e) { $("lib").innerHTML = '<p class="hint">Saved projects are not available in this browser. “Save as file” still works.</p>'; return; }
+  list.sort((a, b) => b.updated - a.updated);
+  $("lib").innerHTML = list.length ? list.map(r => `<div class="lib-i" data-id="${esc(r.id)}">
+    <img src="${r.thumb}" alt="">
+    <div class="lt"><b title="${esc(r.name)}">${esc(r.name)}${r.id === curId ? " ✓" : ""}</b><span>${new Date(r.updated).toLocaleDateString()} · ${r.photos.length} ${r.photos.length === 1 ? "photo" : "photos"} · ${r.sheets.length} ${r.sheets.length === 1 ? "sheet" : "sheets"}</span></div>
+    <div class="la"><button data-act="open">Open</button><button data-act="jpg">JPG</button><button data-act="html">HTML</button><button data-act="file" title="Download as a .json file">.json</button><button data-act="del" class="danger">Delete</button></div>
+  </div>`).join("") : '<p class="hint">No saved projects yet. Give the project a name and press Save.</p>';
+}
+$("lib").addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const id = b.closest("[data-id]").dataset.id, act = b.dataset.act;
+  try {
+    if (act === "del") {
+      if (!confirm("Delete this saved project? This cannot be undone.")) return;
+      await dbDel(id); if (curId === id) curId = null; await renderLibrary(); return;
+    }
+    const rec = await dbGet(id); if (!rec) return;
+    if (act === "open") { if (await loadProject({ ...rec.state, photos: rec.photos })) { curId = id; $("projName").value = rec.name; renderLibrary(); } }
+    else if (act === "jpg") {
+      let extra = null;
+      if ($("embedJpg").checked) { toast("Preparing the JPG…"); try { extra = await projectSegments(rec.state, rec.photos); } catch (e) {} }
+      for (let i = 0; i < rec.sheets.length; i++) {
+        let bl = rec.sheets[i];
+        if (i === 0 && extra) bl = new Blob([withProject(new Uint8Array(await bl.arrayBuffer()), extra)], { type: "image/jpeg" });
+        setTimeout(() => saveBlob(bl, fname(rec.name) + "-sheet-" + (i + 1) + ".jpg"), i * 400);
+      }
+      toast("");
+    }
+    else if (act === "html") {
+      toast("Preparing HTML…");
+      const imgs = await Promise.all(rec.sheets.map(blobToDataURL));
+      const proj = $("incOrig").checked ? (await projectJSON(rec.state, rec.photos)).replace(/</g, "\\u003c") : "";
+      saveBlob(new Blob([buildSheetsHtml(imgs, rec.dims.W, rec.dims.H, proj)], { type: "text/html" }), fname(rec.name) + ".html"); toast("HTML exported.");
+    } else if (act === "file") saveBlob(new Blob([await projectJSON(rec.state, rec.photos)], { type: "application/json" }), fname(rec.name) + ".json");
+  } catch (err) { toast("Something went wrong: " + err.message); }
+});
+
+/* ---------- output ---------- */
+$("dl").addEventListener("click", async () => {
+  const S = settings(); let extra = null;
+  if ($("embedJpg").checked && photos.length) { toast("Preparing the JPG…"); try { extra = await projectSegments(stateObj(), photos); } catch (e) {} }
+  canvases.forEach((c, i) => setTimeout(() => c.toBlob(async b => {
+    const exif = $("meta").checked && metas[i] ? metas[i].exif : null;
+    let out = finishJpeg(await b.arrayBuffer(), exif, c.width, c.height);
+    if (i === 0 && extra) out = withProject(out, extra);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([out], { type: "image/jpeg" }));
+    a.download = (mode === "collage" ? "collage-" : "photo-sheet-") + (i + 1) + "-" + S.W + "x" + S.H + "mm-300dpi.jpg";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    if ($("meta").checked && i === 0) toast(exif ? "Saved with the metadata of “" + metas[i].name + "”." : "Saved. The first photo has no metadata to copy (only JPEG originals carry it).");
+  }, "image/jpeg", 0.95), i * 400));
 });
 $("pr").addEventListener("click", () => {
   if (!canvases.length) return;
@@ -768,7 +1074,7 @@ $("pr").addEventListener("click", () => {
   setTimeout(() => window.print(), 350);
 });
 
-buildTpls(); render();
+buildTpls(); render(); renderLibrary();
 </script>
 </body>
 </html>
