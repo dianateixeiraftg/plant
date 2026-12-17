@@ -20,6 +20,10 @@ Pick a tool to get started.
     <strong>📝 Notes</strong>
     <span>Random needs, anywhere, anytime</span>
   </a>
+     <a class="tool-btn" href="Tools/Timers.html">
+    <strong>🕑 Timers</strong>
+    <span>Temproizadores</span>
+  </a>
   <a class="tool-btn" href="Tools/Plant_Diary.html">
     <strong>🌱 Caderno de Campo</strong>
     <span>Plant diary, one diary per plant</span>
