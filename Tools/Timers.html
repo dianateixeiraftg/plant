@@ -47,7 +47,10 @@
   .card.done .bar i{background:var(--warn)}
   .edit{justify-content:center}
   .actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
-  .empty{color:var(--muted);text-align:center;padding:40px 0}
+  .empty{color:var(--muted);text-align:center;padding:20px 0}
+  .section-title{font-size:1.15rem;margin:26px 0 12px}
+  .section-title:first-child{margin-top:0}
+  select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
 </style>
 </head>
 <body>
@@ -62,13 +65,16 @@
         <input type="number" id="nm" min="0" max="59" value="5" aria-label="Minutes"><span>m</span>
         <input type="number" id="ns" min="0" max="59" value="0" aria-label="Seconds"><span>s</span>
       </div>
+      <select id="newSection" aria-label="Section">
+        <option value="other">Other timers</option>
+        <option value="kitchen">Kitchen</option>
+      </select>
       <button class="primary" id="addBtn">Add timer</button>
     </div>
     <div class="chips" id="chips"></div>
   </div>
 
-  <div class="grid" id="list"></div>
-  <div class="empty" id="empty">No timers yet. Name one above and press Enter.</div>
+  <div id="list"></div>
 </div>
 
 <script>
@@ -76,21 +82,31 @@
   var KEY = 'timers.v1';
   var timers = [];
   var counter = 1;
+  var seeded = false;
   var audioCtx = null;
   var beepInterval = null;
   var baseTitle = document.title;
 
   /* ---------- storage ---------- */
   function save(){
-    try { localStorage.setItem(KEY, JSON.stringify({timers: timers, counter: counter})); } catch(e){}
+    try { localStorage.setItem(KEY, JSON.stringify({timers: timers, counter: counter, seeded: seeded})); } catch(e){}
   }
   function load(){
     try {
       var raw = localStorage.getItem(KEY);
       if (!raw) return;
       var d = JSON.parse(raw);
-      if (d && Array.isArray(d.timers)) { timers = d.timers; counter = d.counter || timers.length + 1; }
+      if (d && Array.isArray(d.timers)) { timers = d.timers; counter = d.counter || timers.length + 1; seeded = !!d.seeded; }
     } catch(e){}
+  }
+
+  /* ---------- pre-filled kitchen timers (added once; editable and deletable) ---------- */
+  function seedKitchen(){
+    [['Soup', 20], ['Rice', 15], ['Oven', 30]].forEach(function(p){
+      var ms = p[1] * 60000;
+      timers.push({ id: uid(), name: p[0], duration: ms, remaining: ms, endAt: null, state: 'idle', section: 'kitchen' });
+    });
+    seeded = true;
   }
 
   /* ---------- helpers ---------- */
@@ -152,7 +168,7 @@
     if (ms <= 0) { document.getElementById('nm').focus(); return; }
     var name = nameEl.value.trim() || ('Timer ' + counter);
     counter++;
-    timers.push({ id: uid(), name: name, duration: ms, remaining: ms, endAt: null, state: 'idle' });
+    timers.push({ id: uid(), name: name, duration: ms, remaining: ms, endAt: null, state: 'idle', section: document.getElementById('newSection').value });
     nameEl.value = '';
     save(); render();
     nameEl.focus();
@@ -173,7 +189,7 @@
 
   /* ---------- render ---------- */
   var listEl = document.getElementById('list');
-  var emptyEl = document.getElementById('empty');
+  var SECTIONS = [{ id: 'kitchen', title: '🍳 Kitchen' }, { id: 'other', title: 'Other timers' }];
 
   function buildCard(t){
     var card = document.createElement('div');
@@ -225,8 +241,19 @@
 
   function render(){
     listEl.innerHTML = '';
-    timers.forEach(function(t){ listEl.appendChild(buildCard(t)); });
-    emptyEl.style.display = timers.length ? 'none' : 'block';
+    SECTIONS.forEach(function(sec){
+      var items = timers.filter(function(t){ return (t.section || 'other') === sec.id; });
+      var h = document.createElement('h2'); h.className = 'section-title'; h.textContent = sec.title;
+      listEl.appendChild(h);
+      var g = document.createElement('div'); g.className = 'grid';
+      items.forEach(function(t){ g.appendChild(buildCard(t)); });
+      listEl.appendChild(g);
+      if (!items.length) {
+        var e = document.createElement('div'); e.className = 'empty';
+        e.textContent = 'No timers here yet. Name one above and press Enter.';
+        listEl.appendChild(e);
+      }
+    });
     syncAlarm();
     tick();
   }
@@ -315,6 +342,7 @@
   document.addEventListener('visibilitychange', tick);
 
   load();
+  if (!seeded) { seedKitchen(); save(); }
   render();
   setInterval(tick, 250);
 })();
