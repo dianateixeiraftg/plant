@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timers</title>
+<style>
+  :root{
+    --bg:#f4f7f2; --card:#ffffff; --ink:#1f2a1f; --muted:#6b7a6b; --line:#dfe6dc;
+    --accent:#3d8b5a; --accent-ink:#ffffff; --warn:#d9534f; --run:#e8f5ec; --done:#fdecea;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#141a15; --card:#1d251e; --ink:#e8efe8; --muted:#93a393; --line:#2e3a2f;
+      --accent:#5fbf84; --accent-ink:#0f1a12; --warn:#ef7a76; --run:#22332a; --done:#3a2220;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.4}
+  .wrap{max-width:960px;margin:0 auto;padding:20px 16px 60px}
+  h1{font-size:1.5rem;margin:0 0 16px}
+  .add{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px;margin-bottom:20px}
+  .add-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  input[type=text],input[type=number]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+  input:focus{outline:2px solid var(--accent);outline-offset:1px}
+  #newName{flex:1 1 220px;min-width:0}
+  .hms{display:flex;align-items:center;gap:4px}
+  .hms input{width:62px;text-align:center}
+  .hms span{color:var(--muted);font-size:.85rem;margin-right:6px}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chips button{padding:4px 10px;font-size:.85rem;border-radius:999px;color:var(--muted)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px;transition:background .2s}
+  .card.running{background:var(--run);border-color:var(--accent)}
+  .card.done{background:var(--done);border-color:var(--warn);animation:pulse 1s infinite}
+  @keyframes pulse{50%{box-shadow:0 0 0 4px color-mix(in srgb,var(--warn) 35%,transparent)}}
+  .top{display:flex;gap:6px;align-items:center}
+  .name{flex:1;min-width:0;font-weight:600;font-size:1.05rem;background:transparent;border:1px dashed transparent;padding:5px 8px}
+  .name:hover,.name:focus{border-color:var(--line);background:var(--bg)}
+  .icon{padding:4px 9px;line-height:1;color:var(--muted)}
+  .time{font-size:2.6rem;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+  .bar{height:6px;background:var(--line);border-radius:6px;overflow:hidden}
+  .bar i{display:block;height:100%;width:100%;background:var(--accent);transition:width .25s linear}
+  .card.done .bar i{background:var(--warn)}
+  .edit{justify-content:center}
+  .actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+  .empty{color:var(--muted);text-align:center;padding:40px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>⏱ Timers</h1>
+
+  <div class="add">
+    <div class="add-row">
+      <input type="text" id="newName" placeholder="Name your timer (e.g. Tea, Laundry, Watering)" maxlength="40" autocomplete="off">
+      <div class="hms">
+        <input type="number" id="nh" min="0" max="99" value="0" aria-label="Hours"><span>h</span>
+        <input type="number" id="nm" min="0" max="59" value="5" aria-label="Minutes"><span>m</span>
+        <input type="number" id="ns" min="0" max="59" value="0" aria-label="Seconds"><span>s</span>
+      </div>
+      <button class="primary" id="addBtn">Add timer</button>
+    </div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="grid" id="list"></div>
+  <div class="empty" id="empty">No timers yet. Name one above and press Enter.</div>
+</div>
+
+<script>
+(function(){
+  var KEY = 'timers.v1';
+  var timers = [];
+  var counter = 1;
+  var audioCtx = null;
+  var beepInterval = null;
+  var baseTitle = document.title;
+
+  /* ---------- storage ---------- */
+  function save(){
+    try { localStorage.setItem(KEY, JSON.stringify({timers: timers, counter: counter})); } catch(e){}
+  }
+  function load(){
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return;
+      var d = JSON.parse(raw);
+      if (d && Array.isArray(d.timers)) { timers = d.timers; counter = d.counter || timers.length + 1; }
+    } catch(e){}
+  }
+
+  /* ---------- helpers ---------- */
+  function uid(){ return 't' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+  function pad(n){ return n < 10 ? '0' + n : '' + n; }
+  function fmt(ms){
+    var s = Math.max(0, Math.ceil(ms / 1000));
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    return h > 0 ? h + ':' + pad(m) + ':' + pad(sec) : pad(m) + ':' + pad(sec);
+  }
+  function find(id){ for (var i = 0; i < timers.length; i++) if (timers[i].id === id) return timers[i]; return null; }
+  function clampInt(v, max){ v = parseInt(v, 10); if (isNaN(v) || v < 0) v = 0; return Math.min(v, max); }
+  function totalMs(h, m, s){ return ((h * 60 + m) * 60 + s) * 1000; }
+  function split(ms){
+    var s = Math.round(ms / 1000);
+    return { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60), s: s % 60 };
+  }
+  function nowRemaining(t){
+    if (t.state === 'running') return Math.max(0, t.endAt - Date.now());
+    if (t.state === 'done') return 0;
+    return t.remaining;
+  }
+
+  /* ---------- audio ---------- */
+  function ensureAudio(){
+    try {
+      if (!audioCtx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    } catch(e){}
+  }
+  function beep(){
+    if (!audioCtx) return;
+    try {
+      for (var i = 0; i < 3; i++) {
+        var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        var t0 = audioCtx.currentTime + i * 0.22;
+        o.type = 'sine'; o.frequency.value = 880;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t0); o.stop(t0 + 0.2);
+      }
+    } catch(e){}
+  }
+  function syncAlarm(){
+    var anyDone = timers.some(function(t){ return t.state === 'done'; });
+    if (anyDone && !beepInterval) { beep(); beepInterval = setInterval(beep, 1800); }
+    if (!anyDone && beepInterval) { clearInterval(beepInterval); beepInterval = null; }
+  }
+
+  /* ---------- actions ---------- */
+  function addTimer(){
+    var nameEl = document.getElementById('newName');
+    var h = clampInt(document.getElementById('nh').value, 99);
+    var m = clampInt(document.getElementById('nm').value, 59);
+    var s = clampInt(document.getElementById('ns').value, 59);
+    var ms = totalMs(h, m, s);
+    if (ms <= 0) { document.getElementById('nm').focus(); return; }
+    var name = nameEl.value.trim() || ('Timer ' + counter);
+    counter++;
+    timers.push({ id: uid(), name: name, duration: ms, remaining: ms, endAt: null, state: 'idle' });
+    nameEl.value = '';
+    save(); render();
+    nameEl.focus();
+  }
+  function start(t){
+    ensureAudio();
+    if (t.remaining <= 0) t.remaining = t.duration;
+    t.endAt = Date.now() + t.remaining;
+    t.state = 'running';
+  }
+  function pause(t){ t.remaining = Math.max(0, t.endAt - Date.now()); t.endAt = null; t.state = 'paused'; }
+  function reset(t){ t.remaining = t.duration; t.endAt = null; t.state = 'idle'; }
+  function addMinute(t){
+    if (t.state === 'running') t.endAt += 60000;
+    else t.remaining += 60000;
+    t.duration += 60000;
+  }
+
+  /* ---------- render ---------- */
+  var listEl = document.getElementById('list');
+  var emptyEl = document.getElementById('empty');
+
+  function buildCard(t){
+    var card = document.createElement('div');
+    card.className = 'card ' + t.state;
+    card.setAttribute('data-id', t.id);
+
+    var top = document.createElement('div'); top.className = 'top';
+    var name = document.createElement('input');
+    name.type = 'text'; name.className = 'name'; name.value = t.name;
+    name.maxLength = 40; name.placeholder = 'Name this timer';
+    name.setAttribute('data-role', 'name'); name.setAttribute('aria-label', 'Timer name');
+    var del = document.createElement('button');
+    del.className = 'icon'; del.textContent = '✕'; del.title = 'Delete timer';
+    del.setAttribute('data-act', 'delete');
+    top.appendChild(name); top.appendChild(del);
+    card.appendChild(top);
+
+    var time = document.createElement('div'); time.className = 'time'; time.setAttribute('data-time', '');
+    card.appendChild(time);
+
+    var bar = document.createElement('div'); bar.className = 'bar';
+    var fill = document.createElement('i'); fill.setAttribute('data-bar', '');
+    bar.appendChild(fill); card.appendChild(bar);
+
+    if (t.state === 'idle') {
+      var p = split(t.duration);
+      var edit = document.createElement('div'); edit.className = 'hms edit';
+      edit.innerHTML = '<input type="number" min="0" max="99" data-role="eh" aria-label="Hours"><span>h</span>' +
+                       '<input type="number" min="0" max="59" data-role="em" aria-label="Minutes"><span>m</span>' +
+                       '<input type="number" min="0" max="59" data-role="es" aria-label="Seconds"><span>s</span>';
+      edit.querySelector('[data-role=eh]').value = p.h;
+      edit.querySelector('[data-role=em]').value = p.m;
+      edit.querySelector('[data-role=es]').value = p.s;
+      card.appendChild(edit);
+    }
+
+    var actions = document.createElement('div'); actions.className = 'actions';
+    function btn(label, act, cls){
+      var b = document.createElement('button'); b.textContent = label; b.setAttribute('data-act', act);
+      if (cls) b.className = cls; actions.appendChild(b);
+    }
+    if (t.state === 'idle') btn('Start', 'start', 'primary');
+    if (t.state === 'running') { btn('Pause', 'pause', 'primary'); btn('+1 min', 'plus'); btn('Reset', 'reset'); }
+    if (t.state === 'paused') { btn('Resume', 'start', 'primary'); btn('+1 min', 'plus'); btn('Reset', 'reset'); }
+    if (t.state === 'done') { btn('Stop', 'reset', 'primary'); btn('Restart', 'restart'); }
+    card.appendChild(actions);
+    return card;
+  }
+
+  function render(){
+    listEl.innerHTML = '';
+    timers.forEach(function(t){ listEl.appendChild(buildCard(t)); });
+    emptyEl.style.display = timers.length ? 'none' : 'block';
+    syncAlarm();
+    tick();
+  }
+
+  function tick(){
+    var changed = false, doneNames = [];
+    timers.forEach(function(t){
+      if (t.state === 'running' && Date.now() >= t.endAt) {
+        t.state = 'done'; t.remaining = 0; t.endAt = null; changed = true;
+      }
+    });
+    if (changed) { save(); render(); return; }
+    timers.forEach(function(t){
+      var card = listEl.querySelector('[data-id="' + t.id + '"]');
+      if (!card) return;
+      var rem = nowRemaining(t);
+      var tm = card.querySelector('[data-time]');
+      var shown = t.state === 'done' ? '00:00' : (t.state === 'idle' ? fmt(t.duration) : fmt(rem));
+      if (tm.textContent !== shown) tm.textContent = shown;
+      var pct = t.state === 'done' ? 0 : (t.state === 'idle' ? 100 : Math.max(0, Math.min(100, rem / t.duration * 100)));
+      card.querySelector('[data-bar]').style.width = pct + '%';
+      if (t.state === 'done') doneNames.push(t.name);
+    });
+    document.title = doneNames.length ? ('⏰ ' + doneNames.join(', ')) : baseTitle;
+  }
+
+  /* ---------- events ---------- */
+  listEl.addEventListener('click', function(e){
+    var b = e.target.closest('[data-act]');
+    if (!b) return;
+    var card = b.closest('[data-id]'); if (!card) return;
+    var t = find(card.getAttribute('data-id')); if (!t) return;
+    var act = b.getAttribute('data-act');
+    if (act === 'start') start(t);
+    else if (act === 'pause') pause(t);
+    else if (act === 'reset') reset(t);
+    else if (act === 'restart') { reset(t); start(t); }
+    else if (act === 'plus') addMinute(t);
+    else if (act === 'delete') {
+      if (!confirm('Delete "' + (t.name || 'this timer') + '"?')) return;
+      timers = timers.filter(function(x){ return x.id !== t.id; });
+    }
+    save(); render();
+  });
+
+  listEl.addEventListener('input', function(e){
+    var role = e.target.getAttribute('data-role');
+    var card = e.target.closest('[data-id]'); if (!card) return;
+    var t = find(card.getAttribute('data-id')); if (!t) return;
+    if (role === 'name') { t.name = e.target.value; save(); return; }
+    if (role === 'eh' || role === 'em' || role === 'es') {
+      var h = clampInt(card.querySelector('[data-role=eh]').value, 99);
+      var m = clampInt(card.querySelector('[data-role=em]').value, 59);
+      var s = clampInt(card.querySelector('[data-role=es]').value, 59);
+      var ms = totalMs(h, m, s);
+      if (ms > 0) { t.duration = ms; t.remaining = ms; save(); tick(); }
+    }
+  });
+
+  listEl.addEventListener('keydown', function(e){
+    if (e.key === 'Enter' && e.target.getAttribute('data-role') === 'name') e.target.blur();
+  });
+
+  document.getElementById('addBtn').addEventListener('click', function(){ ensureAudio(); addTimer(); });
+  document.getElementById('newName').addEventListener('keydown', function(e){
+    if (e.key === 'Enter') { ensureAudio(); addTimer(); }
+  });
+  ['nh','nm','ns'].forEach(function(id){
+    document.getElementById(id).addEventListener('keydown', function(e){ if (e.key === 'Enter') { ensureAudio(); addTimer(); } });
+  });
+
+  var presets = [['30 s',0,0,30],['1 min',0,1,0],['5 min',0,5,0],['10 min',0,10,0],['15 min',0,15,0],['30 min',0,30,0],['1 h',1,0,0]];
+  var chips = document.getElementById('chips');
+  presets.forEach(function(p){
+    var b = document.createElement('button'); b.textContent = p[0];
+    b.addEventListener('click', function(){
+      document.getElementById('nh').value = p[1];
+      document.getElementById('nm').value = p[2];
+      document.getElementById('ns').value = p[3];
+      document.getElementById('newName').focus();
+    });
+    chips.appendChild(b);
+  });
+
+  document.addEventListener('click', ensureAudio, { once: true });
+  document.addEventListener('visibilitychange', tick);
+
+  load();
+  render();
+  setInterval(tick, 250);
+})();
+</script>
+</body>
+</html>
