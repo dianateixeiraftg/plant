@@ -416,31 +416,43 @@ $('#cancelBtn').onclick = resetComposer;
 $('#addCk').onclick = () => {
   const t = $('#fBody'), v = t.value;
   t.value = v + (v && !v.endsWith('\n') ? '\n' : '') + '[ ] ';
-  t.focus(); t.selectionStart = t.selectionEnd = t.value.length; bodyNl = nlCount(t.value);
+  t.focus(); t.selectionStart = t.selectionEnd = t.value.length; bodyNl = nlCount(t.value); bodySeen = t.value;
 };
-/* Enter on a checklist item: the browser inserts its own line break, then we react to the result.
-   Phone keyboards (Samsung especially) fold Enter into the word being composed, change several characters
-   at once and report odd event types, so we only look at "one more line break, just before the caret",
-   and when a composition is in progress we wait for it to finish (compositionend, or shortly after). */
+/* Enter on a checklist item. Some phone keyboards (Samsung) don't report Enter in any event we can rely on,
+   so instead of listening for Enter we look at the text itself: while the box is focused, if a new empty line
+   has appeared right after a checklist item, we put "[ ] " on it (or, if the item was empty, end the list).
+   It runs on every input/key event and also on a short timer, and only when the text has stopped changing. */
 const bodyBox = $('#fBody');
 const nlCount = v => v.split('\n').length - 1;
-let bodyNl = 0;
-bodyBox.addEventListener('focus', () => { bodyNl = nlCount(bodyBox.value); });
+const ITEM = /^\[( |x|X)\] ?(.*)$/;
+let bodyNl = nlCount(bodyBox.value), bodySeen = bodyBox.value, bodyStable = 0, bodyTimer = 0;
 function continueChecklist() {
-  const t = bodyBox, v = t.value, pos = t.selectionStart, nl = nlCount(v), grew = nl === bodyNl + 1;
+  const t = bodyBox, v = t.value, nl = nlCount(v), grew = nl === bodyNl + 1;
   bodyNl = nl;
-  if (!grew || t.selectionEnd !== pos || v[pos - 1] !== '\n') return;
-  const start = v.lastIndexOf('\n', pos - 2) + 1;
-  const m = /^\[( |x|X)\] ?(.*)$/.exec(v.slice(start, pos - 1));
-  if (!m) return;
-  let end;
-  if (!m[2].trim()) { t.value = v.slice(0, start) + v.slice(pos); end = start; } // Enter on an empty item ends the list
-  else { t.value = v.slice(0, pos) + '[ ] ' + v.slice(pos); end = pos + 4; }
-  bodyNl = nlCount(t.value);
+  if (!grew) return;
+  const lines = v.split('\n');
+  let at = 0, hits = [];
+  lines.forEach((ln, i) => {
+    if (ln === '' && i > 0 && ITEM.test(lines[i - 1])) hits.push([i, at]);
+    at += ln.length + 1;
+  });
+  if (!hits.length) return;
+  const [i] = hits[0], prev = ITEM.exec(lines[i - 1]);
+  if (!prev[2].trim()) lines.splice(i - 1, 2, ''); // Enter on an empty item ends the list
+  else lines[i] = '[ ] ';
+  t.value = lines.join('\n');
+  bodyNl = nlCount(t.value); bodySeen = t.value;
+  let end = 0; for (let k = 0; k <= (prev[2].trim() ? i : i - 1); k++) end += lines[k].length + (k < (prev[2].trim() ? i : i - 1) ? 1 : 0);
   t.setSelectionRange(end, end);
 }
-bodyBox.addEventListener('input', e => { if (e.isComposing) setTimeout(continueChecklist, 60); else continueChecklist(); });
-bodyBox.addEventListener('compositionend', continueChecklist);
+function watchBody() {
+  const v = bodyBox.value;
+  if (v !== bodySeen) { bodySeen = v; bodyStable = 0; return; }
+  if (++bodyStable === 1) continueChecklist(); // text hasn't changed since the last look
+}
+bodyBox.addEventListener('focus', () => { bodyNl = nlCount(bodyBox.value); bodySeen = bodyBox.value; clearInterval(bodyTimer); bodyTimer = setInterval(watchBody, 90); });
+bodyBox.addEventListener('blur', () => { continueChecklist(); clearInterval(bodyTimer); });
+for (const ev of ['input', 'keyup', 'compositionend']) bodyBox.addEventListener(ev, continueChecklist);
 const CK = /^\[( |x|X)\] ?(.*)$/;
 function bodyHtml(n) {
   return n.body.split('\n').map((ln, i) => {
