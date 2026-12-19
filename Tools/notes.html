@@ -90,6 +90,10 @@ textarea{min-height:92px;resize:vertical}
 .card.over .due{background:var(--over-bg);color:var(--over-ink)} .card.over .due .t{color:inherit}
 .card.done .due{background:var(--done-bg);color:var(--done-ink)} .card.done .due .t{color:inherit}
 .body{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.ckrow{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.ckrow input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--done)}
+.ckrow input[type=text]{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.ckrow button{flex:none;padding:6px 10px}
 .ck{display:flex;gap:10px;align-items:flex-start;padding:5px 0;cursor:pointer;min-height:32px}
 .ck input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--done);cursor:pointer}
 .ck span{overflow-wrap:anywhere;white-space:pre-wrap}
@@ -146,7 +150,9 @@ dialog .sect h3{margin:0 0 4px;font-size:15px}
 
       <label class="f" for="fBody">Details</label>
       <textarea id="fBody"></textarea>
-      <div style="margin-top:6px"><button type="button" class="btn small" id="addCk">☑ Add checklist item</button> <span style="font-size:12px;color:var(--mute)">Lines starting with <code>[ ]</code> become tick boxes on the note.</span></div>
+      <label class="f">Checklist <span style="font-weight:400;color:var(--mute)">(optional, shown as tick boxes on the note)</span></label>
+      <div id="ckRows"></div>
+      <button type="button" class="btn small" id="addCk" style="margin-top:6px">☑ Add checklist item</button>
 
       <div class="drop" id="drop" tabindex="0">
         <div><b>Drop pictures here</b>, paste them, or <button type="button" class="link" id="pick">choose files</button></div>
@@ -404,7 +410,7 @@ $$('[data-q]').forEach(b => b.onclick = () => {
 });
 function resetComposer() {
   draft = {id:null, images:[]};
-  $('#form').reset();
+  $('#form').reset(); setCkRows([]);
   $('#chEmail').checked = emailReady();
   $$('#remindChecks input').forEach(c => c.checked = (c.value === '0' || c.value === '1440'));
   $('#cTitle').textContent = 'New note';
@@ -413,47 +419,46 @@ function resetComposer() {
   renderDraftThumbs(); syncRemindBox();
 }
 $('#cancelBtn').onclick = resetComposer;
-$('#addCk').onclick = () => {
-  const t = $('#fBody'), v = t.value;
-  t.value = v + (v && !v.endsWith('\n') ? '\n' : '') + '[ ] ';
-  t.focus(); t.selectionStart = t.selectionEnd = t.value.length; bodyNl = nlCount(t.value); bodySeen = t.value;
-};
-/* Enter on a checklist item. Some phone keyboards (Samsung) don't report Enter in any event we can rely on,
-   so instead of listening for Enter we look at the text itself: while the box is focused, if a new empty line
-   has appeared right after a checklist item, we put "[ ] " on it (or, if the item was empty, end the list).
-   It runs on every input/key event and also on a short timer, and only when the text has stopped changing. */
-const bodyBox = $('#fBody');
-const nlCount = v => v.split('\n').length - 1;
-const ITEM = /^\[( |x|X)\] ?(.*)$/;
-let bodyNl = nlCount(bodyBox.value), bodySeen = bodyBox.value, bodyStable = 0, bodyTimer = 0;
-function continueChecklist() {
-  const t = bodyBox, v = t.value, nl = nlCount(v), grew = nl === bodyNl + 1;
-  bodyNl = nl;
-  if (!grew) return;
-  const lines = v.split('\n');
-  let at = 0, hits = [];
-  lines.forEach((ln, i) => {
-    if (ln === '' && i > 0 && ITEM.test(lines[i - 1])) hits.push([i, at]);
-    at += ln.length + 1;
-  });
-  if (!hits.length) return;
-  const [i] = hits[0], prev = ITEM.exec(lines[i - 1]);
-  if (!prev[2].trim()) lines.splice(i - 1, 2, ''); // Enter on an empty item ends the list
-  else lines[i] = '[ ] ';
-  t.value = lines.join('\n');
-  bodyNl = nlCount(t.value); bodySeen = t.value;
-  let end = 0; for (let k = 0; k <= (prev[2].trim() ? i : i - 1); k++) end += lines[k].length + (k < (prev[2].trim() ? i : i - 1) ? 1 : 0);
-  t.setSelectionRange(end, end);
-}
-function watchBody() {
-  const v = bodyBox.value;
-  if (v !== bodySeen) { bodySeen = v; bodyStable = 0; return; }
-  if (++bodyStable === 1) continueChecklist(); // text hasn't changed since the last look
-}
-bodyBox.addEventListener('focus', () => { bodyNl = nlCount(bodyBox.value); bodySeen = bodyBox.value; clearInterval(bodyTimer); bodyTimer = setInterval(watchBody, 90); });
-bodyBox.addEventListener('blur', () => { continueChecklist(); clearInterval(bodyTimer); });
-for (const ev of ['input', 'keyup', 'compositionend']) bodyBox.addEventListener(ev, continueChecklist);
+/* Checklist editor: one text field per item. A new empty row appears by itself as soon as you type in the
+   last one, so it never depends on the Enter key (which some phone keyboards don't report reliably). */
 const CK = /^\[( |x|X)\] ?(.*)$/;
+const ckRows = $('#ckRows');
+function addCkRow(text = '', done = false, focus = false) {
+  const row = document.createElement('div'); row.className = 'ckrow';
+  row.innerHTML = '<input type="checkbox" form="ck-none" aria-label="Done"><input type="text" form="ck-none" enterkeyhint="next" maxlength="200" autocomplete="off" aria-label="Checklist item" placeholder="Item"><button type="button" class="btn" aria-label="Remove item">✕</button>';
+  const [box, txt, del] = row.children;
+  box.checked = done; txt.value = text;
+  txt.addEventListener('input', () => { if (txt.value.trim() && row === ckRows.lastElementChild) addCkRow(); });
+  txt.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    (row.nextElementSibling || addCkRow()).children[1].focus();
+  });
+  del.onclick = () => { row.remove(); if (!ckRows.children.length) addCkRow(); };
+  ckRows.append(row);
+  if (focus) txt.focus();
+  return row;
+}
+function setCkRows(items) {
+  ckRows.replaceChildren();
+  items.forEach(m => addCkRow(m[2], m[1] !== ' '));
+  addCkRow();
+}
+function ckLines() {
+  return [...ckRows.children].map(r => [r.children[0].checked, r.children[1].value.trim()])
+    .filter(([, t]) => t).map(([d, t]) => (d ? '[x] ' : '[ ] ') + t);
+}
+$('#addCk').onclick = () => {
+  const empty = [...ckRows.children].find(r => !r.children[1].value.trim());
+  (empty || addCkRow()).children[1].focus();
+};
+/* the note text is stored as: details, then one "[ ] item" / "[x] item" line per checklist item */
+function splitBody(body) {
+  const items = [], text = [];
+  body.split('\n').forEach(ln => { const m = CK.exec(ln); (m ? items : text).push(m || ln); });
+  return {text: text.join('\n').trim(), items};
+}
+function joinBody(text, lines) { return [text.trim(), ...lines].filter(Boolean).join('\n'); }
 function bodyHtml(n) {
   return n.body.split('\n').map((ln, i) => {
     const m = CK.exec(ln);
@@ -462,7 +467,7 @@ function bodyHtml(n) {
 }
 function editNote(n) {
   draft = {id:n.id, images:[...n.images]};
-  $('#fTitle').value = n.title; $('#fBody').value = n.body; $('#fDue').value = n.deadline || '';
+  $('#fTitle').value = n.title; { const sb = splitBody(n.body); $('#fBody').value = sb.text; setCkRows(sb.items); } $('#fDue').value = n.deadline || '';
   $$('#remindChecks input').forEach(c => c.checked = (n.remind || []).includes(+c.value));
   $('#chBrowser').checked = !!n.channels?.browser; $('#chEmail').checked = !!n.channels?.email;
   $('#cTitle').textContent = 'Edit note';
@@ -485,7 +490,7 @@ $('#form').onsubmit = async e => {
   const old = draft.id ? notes.find(x => x.id === draft.id) : null;
   const n = {
     id: old?.id || uid(), created: old?.created || Date.now(), done: old?.done || false,
-    title, body: $('#fBody').value.trim(), images: draft.images, deadline, remind, channels,
+    title, body: joinBody($('#fBody').value, ckLines()), images: draft.images, deadline, remind, channels,
     sent: old?.sent || {}
   };
   const changed = !old || old.deadline !== deadline || JSON.stringify(old.remind) !== JSON.stringify(remind);
@@ -563,7 +568,7 @@ $('#list').addEventListener('change', async e => {
   lines[i] = (c.checked ? '[x] ' : '[ ] ') + m[2];
   n.body = lines.join('\n');
   c.closest('.ck').classList.toggle('on', c.checked);
-  if (draft.id === n.id) $('#fBody').value = n.body;
+  if (draft.id === n.id) { const sb = splitBody(n.body); setCkRows(sb.items); }
   try { await saveNote(n); } catch { toast('Couldn’t save the tick.', 'err'); }
 });
 $('#list').onclick = async e => {
@@ -729,6 +734,7 @@ $('#importFile').onchange = async e => {
 };
 
 /* ---------- start ---------- */
+setCkRows([]);
 (async function init() {
   try {
     notes = (await loadNotes()) || [];
