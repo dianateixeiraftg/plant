@@ -90,6 +90,10 @@ textarea{min-height:92px;resize:vertical}
 .card.over .due{background:var(--over-bg);color:var(--over-ink)} .card.over .due .t{color:inherit}
 .card.done .due{background:var(--done-bg);color:var(--done-ink)} .card.done .due .t{color:inherit}
 .body{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.ck{display:flex;gap:10px;align-items:flex-start;padding:5px 0;cursor:pointer;min-height:32px}
+.ck input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--done);cursor:pointer}
+.ck span{overflow-wrap:anywhere;white-space:pre-wrap}
+.ck.on span{text-decoration:line-through;opacity:.55}
 .pics{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .pics button{position:relative;padding:0;border:1px solid var(--line);border-radius:7px;overflow:hidden;aspect-ratio:1;background:var(--bg)}
 .pics img{width:100%;height:100%;object-fit:cover;display:block}
@@ -142,6 +146,7 @@ dialog .sect h3{margin:0 0 4px;font-size:15px}
 
       <label class="f" for="fBody">Details</label>
       <textarea id="fBody"></textarea>
+      <div style="margin-top:6px"><button type="button" class="btn small" id="addCk">☑ Add checklist item</button> <span style="font-size:12px;color:var(--mute)">Lines starting with <code>[ ]</code> become tick boxes on the note.</span></div>
 
       <div class="drop" id="drop" tabindex="0">
         <div><b>Drop pictures here</b>, paste them, or <button type="button" class="link" id="pick">choose files</button></div>
@@ -408,6 +413,18 @@ function resetComposer() {
   renderDraftThumbs(); syncRemindBox();
 }
 $('#cancelBtn').onclick = resetComposer;
+$('#addCk').onclick = () => {
+  const t = $('#fBody'), v = t.value;
+  t.value = v + (v && !v.endsWith('\n') ? '\n' : '') + '[ ] ';
+  t.focus(); t.selectionStart = t.selectionEnd = t.value.length;
+};
+const CK = /^\[( |x|X)\] ?(.*)$/;
+function bodyHtml(n) {
+  return n.body.split('\n').map((ln, i) => {
+    const m = CK.exec(ln);
+    return m ? `<label class="ck ${m[1] === ' ' ? '' : 'on'}"><input type="checkbox" data-ck="${n.id}" data-line="${i}" ${m[1] === ' ' ? '' : 'checked'}><span>${esc(m[2])}</span></label>` : (ln ? `<div style="white-space:pre-wrap">${esc(ln)}</div>` : '<div style="height:.6em"></div>');
+  }).join('');
+}
 function editNote(n) {
   draft = {id:n.id, images:[...n.images]};
   $('#fTitle').value = n.title; $('#fBody').value = n.body; $('#fDue').value = n.deadline || '';
@@ -491,7 +508,7 @@ function render() {
     const bells = [n.deadline && n.channels?.browser ? 'browser' : '', n.deadline && n.channels?.email ? 'email' : ''].filter(Boolean).join(' + ');
     return `<article class="card ${s}" id="n-${n.id}">
       <div class="head"><h3 class="title">${esc(n.title)}</h3>${due}</div>
-      ${n.body ? `<div class="body">${esc(n.body)}</div>` : ''}
+      ${n.body ? `<div class="body" style="white-space:normal">${bodyHtml(n)}</div>` : ''}
       ${pics}
       <div class="foot">
         <span class="meta">${bells ? 'Reminders: ' + bells : ''}</span>
@@ -503,6 +520,17 @@ function render() {
   const overdue = notes.filter(n => status(n, now) === 'over').length;
   document.title = (overdue ? `(${overdue}) ` : '') + 'Notes';
 }
+$('#list').addEventListener('change', async e => {
+  const c = e.target.closest('[data-ck]'); if (!c) return;
+  const n = notes.find(x => x.id === c.dataset.ck); if (!n) return;
+  const lines = n.body.split('\n'), i = +c.dataset.line, m = CK.exec(lines[i] || '');
+  if (!m) return;
+  lines[i] = (c.checked ? '[x] ' : '[ ] ') + m[2];
+  n.body = lines.join('\n');
+  c.closest('.ck').classList.toggle('on', c.checked);
+  if (draft.id === n.id) $('#fBody').value = n.body;
+  try { await saveNote(n); } catch { toast('Couldn’t save the tick.', 'err'); }
+});
 $('#list').onclick = async e => {
   const lbBtn = e.target.closest('[data-lb]');
   if (lbBtn) return openLightbox(notes.find(n => n.id === lbBtn.dataset.lb), +lbBtn.dataset.i);
