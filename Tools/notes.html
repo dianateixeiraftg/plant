@@ -418,6 +418,20 @@ $('#addCk').onclick = () => {
   t.value = v + (v && !v.endsWith('\n') ? '\n' : '') + '[ ] ';
   t.focus(); t.selectionStart = t.selectionEnd = t.value.length;
 };
+$('#fBody').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+  const t = e.target, pos = t.selectionStart;
+  if (pos !== t.selectionEnd) return;
+  const start = t.value.lastIndexOf('\n', pos - 1) + 1, line = t.value.slice(start, pos);
+  const m = /^\[( |x|X)\] ?(.*)$/.exec(line);
+  if (!m) return;
+  e.preventDefault();
+  if (!m[2].trim()) { // Enter on an empty item ends the list
+    t.setRangeText('', start, pos, 'end');
+  } else {
+    t.setRangeText('\n[ ] ', pos, pos, 'end');
+  }
+});
 const CK = /^\[( |x|X)\] ?(.*)$/;
 function bodyHtml(n) {
   return n.body.split('\n').map((ln, i) => {
