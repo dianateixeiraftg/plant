@@ -418,19 +418,22 @@ $('#addCk').onclick = () => {
   t.value = v + (v && !v.endsWith('\n') ? '\n' : '') + '[ ] ';
   t.focus(); t.selectionStart = t.selectionEnd = t.value.length;
 };
-$('#fBody').addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
-  const t = e.target, pos = t.selectionStart;
-  if (pos !== t.selectionEnd) return;
-  const start = t.value.lastIndexOf('\n', pos - 1) + 1, line = t.value.slice(start, pos);
-  const m = /^\[( |x|X)\] ?(.*)$/.exec(line);
+/* Enter on a checklist item: let the browser insert its line break, then react to the result in the
+   'input' event. This does not depend on cancelling keydown/beforeinput, which phone keyboards ignore. */
+let bodyPrev = '';
+$('#fBody').addEventListener('focus', e => { bodyPrev = e.target.value; });
+$('#fBody').addEventListener('input', e => {
+  const t = e.target, v = t.value, pos = t.selectionStart, before = bodyPrev;
+  bodyPrev = v;
+  if (t.selectionEnd !== pos || v.length !== before.length + 1 || v[pos - 1] !== '\n') return; // not a single Enter
+  const start = v.lastIndexOf('\n', pos - 2) + 1;
+  const m = /^\[( |x|X)\] ?(.*)$/.exec(v.slice(start, pos - 1));
   if (!m) return;
-  e.preventDefault();
-  if (!m[2].trim()) { // Enter on an empty item ends the list
-    t.setRangeText('', start, pos, 'end');
-  } else {
-    t.setRangeText('\n[ ] ', pos, pos, 'end');
-  }
+  let nv, end;
+  if (!m[2].trim()) { nv = v.slice(0, start) + v.slice(pos); end = start; } // Enter on an empty item ends the list
+  else { nv = v.slice(0, pos) + '[ ] ' + v.slice(pos); end = pos + 4; }
+  t.value = nv; bodyPrev = nv;
+  t.setSelectionRange(end, end);
 });
 const CK = /^\[( |x|X)\] ?(.*)$/;
 function bodyHtml(n) {
