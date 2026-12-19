@@ -418,19 +418,21 @@ $('#addCk').onclick = () => {
   t.value = v + (v && !v.endsWith('\n') ? '\n' : '') + '[ ] ';
   t.focus(); t.selectionStart = t.selectionEnd = t.value.length;
 };
-$('#fBody').addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+let bodyShift = false;
+$('#fBody').addEventListener('keydown', e => { bodyShift = e.shiftKey; });
+/* beforeinput (not keydown) so it also works on phone keyboards, where Enter's keydown can't be cancelled */
+$('#fBody').addEventListener('beforeinput', e => {
+  if ((e.inputType !== 'insertLineBreak' && e.inputType !== 'insertParagraph') || bodyShift) return;
   const t = e.target, pos = t.selectionStart;
   if (pos !== t.selectionEnd) return;
-  const start = t.value.lastIndexOf('\n', pos - 1) + 1, line = t.value.slice(start, pos);
-  const m = /^\[( |x|X)\] ?(.*)$/.exec(line);
+  const start = t.value.lastIndexOf('\n', pos - 1) + 1;
+  const m = /^\[( |x|X)\] ?(.*)$/.exec(t.value.slice(start, pos));
   if (!m) return;
   e.preventDefault();
-  if (!m[2].trim()) { // Enter on an empty item ends the list
-    t.setRangeText('', start, pos, 'end');
-  } else {
-    t.setRangeText('\n[ ] ', pos, pos, 'end');
-  }
+  let end;
+  if (!m[2].trim()) { t.value = t.value.slice(0, start) + t.value.slice(pos); end = start; } // empty item ends the list
+  else { t.value = t.value.slice(0, pos) + '\n[ ] ' + t.value.slice(pos); end = pos + 5; }
+  t.setSelectionRange(end, end);
 });
 const CK = /^\[( |x|X)\] ?(.*)$/;
 function bodyHtml(n) {
