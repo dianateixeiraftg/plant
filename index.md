@@ -22,7 +22,7 @@ Pick a tool to get started.
   </a>
      <a class="tool-btn" href="Tools/Timers.html">
     <strong>🕑 Timers</strong>
-    <span>Temproizadores</span>
+    <span>Temporizadores</span>
   </a>
   <a class="tool-btn" href="Tools/Plant_Diary.html">
     <strong>🌱 Caderno de Campo</strong>
