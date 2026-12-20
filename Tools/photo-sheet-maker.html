@@ -104,6 +104,21 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 #printArea{display:none}
 @media print{body>*:not(#printArea){display:none!important}#printArea{display:block}html,body{background:#fff!important}#printArea img:last-child{page-break-after:auto!important}}
 </style>
+<style>
+main[hidden]{display:none}
+.rz-thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;margin-top:12px}
+.rz-th{position:relative;padding:0;border:2px solid var(--line);border-radius:6px;overflow:hidden;aspect-ratio:1;background:var(--bg)}
+.rz-th img{width:100%;height:100%;object-fit:cover;display:block}
+.rz-th[aria-pressed=true]{border-color:var(--acc)}
+.rz-th .x{position:absolute;top:2px;right:2px;width:20px;height:20px;border-radius:50%;background:#000a;color:#fff;font-size:13px;line-height:20px;text-align:center}
+.rz-out{margin-top:12px;padding:8px 10px;border-radius:6px;background:var(--bg);font-size:14px}
+.rz-out.bad{color:var(--bad)}
+#rzView{display:block;width:100%;height:min(66vh,640px);border-radius:6px;touch-action:none;cursor:grab;outline-offset:2px}
+#rzView:active{cursor:grabbing}
+.rz-tools{align-items:flex-end;margin-top:12px}
+.rz-warn{margin-top:10px;color:#ffc27a;font-size:13.5px;min-height:18px}
+.rz-help{color:#9fb0c0;font-size:12.5px;margin:6px 0 0}
+</style>
 <style id="pageStyle"></style>
 </head>
 <body>
@@ -113,11 +128,12 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <button id="tSheet" aria-pressed="true">Photo sheet</button>
     <button id="tCollage" aria-pressed="false">Collage</button>
     <button id="tFree" aria-pressed="false">Free layout</button>
+    <button id="tResize" aria-pressed="false">Resize / crop</button>
   </div>
 </header>
 <div id="msg" role="status"></div>
 
-<main>
+<main id="mainApp">
   <div>
     <section class="panel">
       <h2 id="hPhotos">Photos</h2>
@@ -215,6 +231,81 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
     <div id="warn"></div>
   </div>
 </main>
+<main id="resizeMain" hidden>
+  <div>
+    <section class="panel">
+      <h2>Photos to resize</h2>
+      <label class="drop" id="rzDrop">
+        <input type="file" id="rzFile" accept="image/*" multiple>
+        <b>Choose photos</b> or drop / paste them here
+      </label>
+      <div class="row" id="rzLibRow" style="margin-top:10px" hidden><button id="rzLib">Use the photos from the other tabs</button></div>
+      <div id="rzThumbs" class="rz-thumbs"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Proportion</h2>
+      <div class="row" style="margin-top:0">
+        <label class="f">Ratio<select id="rzRatio"></select></label>
+        <label class="f" id="rzCustom" hidden>Custom<span style="display:flex;gap:6px;align-items:center"><input type="number" id="rzCW" value="10" min="1" max="1000" step="any"> × <input type="number" id="rzCH" value="15" min="1" max="1000" step="any"></span></label>
+      </div>
+      <div class="row">
+        <div class="tabs" role="group" aria-label="Orientation" id="rzOrient">
+          <button data-o="auto" aria-pressed="true">Match photo</button>
+          <button data-o="p" aria-pressed="false">Portrait</button>
+          <button data-o="l" aria-pressed="false">Landscape</button>
+        </div>
+      </div>
+      <p class="hint">The crop frame always keeps this proportion, so the file you download is exactly in proportion, with nothing stretched.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Size</h2>
+      <div class="row" style="margin-top:0;align-items:flex-end">
+        <label class="f">Set the
+          <select id="rzSide"><option value="short">short side</option><option value="long">long side</option><option value="width">width</option><option value="height">height</option></select>
+        </label>
+        <label class="f">to<input type="number" id="rzVal" value="10" min="0.1" step="any" style="width:90px"></label>
+        <label class="f">&nbsp;<select id="rzUnit"><option value="cm">cm</option><option value="mm">mm</option><option value="px">px</option></select></label>
+        <label class="f">Resolution (dpi)<input type="number" id="rzDpi" value="300" min="72" max="1200" step="1"></label>
+      </div>
+      <div class="rz-out" id="rzOut" aria-live="polite"></div>
+      <div class="row"><button id="rzMax" title="Output exactly as many pixels as the cropped area has, so nothing is enlarged">Use the full resolution of the crop</button></div>
+      <label class="chk"><input type="checkbox" id="rzBorders"> Show the whole photo and add borders instead of cropping</label>
+      <div class="row" style="margin-top:8px"><label class="f">Border colour<input type="color" id="rzBg" value="#ffffff"></label></div>
+    </section>
+
+    <section class="panel">
+      <h2>File</h2>
+      <div class="row" style="margin-top:0">
+        <label class="f">Format<select id="rzFmt"><option value="jpg">JPG</option><option value="png">PNG</option></select></label>
+        <label class="f" id="rzQRow"><span>Quality <span id="rzQv">92</span>%</span><input type="range" id="rzQ" min="60" max="100" value="92"></label>
+      </div>
+      <div class="row">
+        <button id="rzDl" class="primary">Download this photo</button>
+        <button id="rzDlAll">Download all</button>
+      </div>
+      <p class="hint">Your original files are never changed. The resolution (dpi) is saved inside the file, so print shops and photo apps read the right print size.</p>
+    </section>
+  </div>
+
+  <div class="bench">
+    <div class="bar">
+      <div class="sum" id="rzInfo">Add a photo to start</div>
+    </div>
+    <canvas id="rzView" tabindex="0" aria-label="Crop area. Drag to move the photo, scroll or pinch to zoom, arrow keys to nudge."></canvas>
+    <div class="row rz-tools">
+      <label class="f" style="flex:1;min-width:170px;color:#c8d2dc">Zoom<input type="range" id="rzZoom" min="100" max="800" value="100"></label>
+      <button id="rzCH_" title="Center the photo horizontally">⬌ Center</button>
+      <button id="rzCV_" title="Center the photo vertically">⬍ Center</button>
+      <button id="rzRotL" title="Rotate left">⟲</button>
+      <button id="rzRotR" title="Rotate right">⟳</button>
+      <button id="rzReset">Reset</button>
+    </div>
+    <div class="rz-warn" id="rzWarn"></div>
+    <p class="rz-help">Drag the photo to choose what stays inside the frame. A blue line appears when it is exactly centered. Scroll, pinch or use the zoom slider to zoom. Arrow keys nudge it (hold Shift for bigger steps).</p>
+  </div>
+</main>
 <dialog id="cropDlg">
   <div class="cstage" id="cstage"><img id="cimg" alt=""><div id="cbox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div>
   <label class="chk"><input type="checkbox" id="clock" checked> Keep the proportions of the print size</label>
@@ -237,7 +328,7 @@ const TPLS = [
 ];
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-let mode = "sheet", photos = [], uid = 0, canvases = [], metas = [], tpl = 3, slots = [null, null, null, null], active = 0;
+let prevMode = "sheet", mode = "sheet", photos = [], uid = 0, canvases = [], metas = [], tpl = 3, slots = [null, null, null, null], active = 0;
 const byId = id => photos.find(p => p.id == id);
 function toast(t) { $("msg").textContent = t || ""; }
 
@@ -320,6 +411,7 @@ function dropUrls(dt) {
   return [...new Set(out)].filter(u => /^https?:/.test(u));
 }
 async function handleDrop(e, pref) {
+  if (mode === "resize") return window.rzDrop(e);
   e.preventDefault(); $("drop").classList.remove("over");
   const dt = e.dataTransfer, pid = dt.getData("text/x-photo-id");
   if (pid && pref != null) { slots[pref] = +pid; active = pref; buildList(); render(); return; }
@@ -336,12 +428,15 @@ $("file").addEventListener("change", e => { [...e.target.files].forEach(f => add
 window.addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
 window.addEventListener("dragleave", e => { if (!e.relatedTarget) $("drop").classList.remove("over"); });
 window.addEventListener("drop", e => handleDrop(e, null));
-window.addEventListener("paste", e => { [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith("image/")).forEach(f => addBlob(f, f.name || "pasted.png", null)); });
+window.addEventListener("paste", e => { if (mode === "resize") return window.rzPaste(e); [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith("image/")).forEach(f => addBlob(f, f.name || "pasted.png", null)); });
 
 /* ---------- mode, templates ---------- */
 function setMode(m) {
+  if (m !== "resize") prevMode = m;
   mode = m;
-  [["sheet", "tSheet"], ["collage", "tCollage"], ["free", "tFree"]].forEach(([k, id]) => $(id).setAttribute("aria-pressed", m === k));
+  [["sheet", "tSheet"], ["collage", "tCollage"], ["free", "tFree"], ["resize", "tResize"]].forEach(([k, id]) => $(id).setAttribute("aria-pressed", m === k));
+  $("mainApp").hidden = m === "resize"; $("resizeMain").hidden = m !== "resize";
+  if (m === "resize") { window.rzShow && window.rzShow(); return; }
   $("collagePanel").hidden = m !== "collage"; $("freeBar").hidden = m !== "free"; $("allSame").hidden = m === "collage"; $("hintSheet").hidden = m === "collage";
   $("hintSheet").textContent = m === "free"
     ? "Pick a size for each photo, then drag the photos on the preview to place them. Double-click a photo to turn it 90°. “Align side by side” lines them up in rows with the gap you set. Photos that do not fit move to a new sheet; the arrows on a photo send it to another sheet."
@@ -350,7 +445,7 @@ function setMode(m) {
   if (m === "free" && !Object.keys(pos).length) autoArrange();
   buildList(); render();
 }
-$("tSheet").onclick = () => setMode("sheet"); $("tCollage").onclick = () => setMode("collage"); $("tFree").onclick = () => setMode("free");
+$("tSheet").onclick = () => setMode("sheet"); $("tCollage").onclick = () => setMode("collage"); $("tFree").onclick = () => setMode("free"); $("tResize").onclick = () => setMode("resize");
 const cellsOf = () => TPLS[tpl][1].map(c => $("orient").value === "l" ? [c[1], c[0], c[3], c[2]] : c);
 function buildTpls() {
   const L = $("orient").value === "l", bw = L ? 54 : 36, bh = L ? 36 : 54;
@@ -380,6 +475,7 @@ $("cfit").addEventListener("change", render);
 
 /* ---------- photo list ---------- */
 function buildList() {
+  if (mode === "resize") return;
   const L = $("list");
   if (mode === "collage") {
     L.className = "tray";
@@ -554,6 +650,7 @@ function addSheetEl(c, S, caption, overlays) {
 
 /* ---------- render ---------- */
 function render() {
+  if (mode === "resize") return;
   const S = settings(); $("sheets").innerHTML = ""; $("warn").innerHTML = ""; canvases = []; metas = [];
   if (mode === "sheet") renderSheet(S); else if (mode === "free") renderFree(S); else renderCollage(S);
   $("dl").disabled = $("pr").disabled = $("expHtml").disabled = !canvases.length; syncEdit(); syncAllFx();
@@ -810,7 +907,7 @@ function saveBlob(blob, name) {
 }
 function blobToDataURL(b) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); }); }
 function stateObj() {
-  return { app: "photo-sheet-maker", version: 2, mode, tpl, active, slots, pos, uid,
+  return { app: "photo-sheet-maker", version: 2, mode: mode === "resize" ? prevMode : mode, tpl, active, slots, pos, uid,
     settings: { orient: $("orient").value, mt: $("mT").value, mr: $("mR").value, mb: $("mB").value, ml: $("mL").value, mlink: $("mLink").checked, gap: $("gap").value, bg: $("bg").value, cfit: $("cfit").value, cut: $("cut").checked, meta: $("meta").checked } };
 }
 async function projectJSON(st = stateObj(), list = photos) {
@@ -1075,6 +1172,232 @@ $("pr").addEventListener("click", () => {
 });
 
 buildTpls(); render(); renderLibrary();
+</script>
+<script>
+/* ---------- Resize / crop tab ---------- */
+(() => {
+"use strict";
+const RZ = { items: [], cur: -1, orient: "auto" };
+const RATIOS = [["10x15", "10 × 15 cm (2:3)"], ["13x18", "13 × 18 cm"], ["15x20", "15 × 20 cm (3:4)"], ["18x24", "18 × 24 cm (3:4)"], ["20x25", "20 × 25 cm (4:5)"], ["20x30", "20 × 30 cm (2:3)"], ["21x29.7", "A4 (21 × 29.7 cm)"], ["1x1", "Square (1:1)"], ["custom", "Custom…"]];
+const MAX_SIDE = 12000, MAX_AREA = 120e6;
+const cl = (v, a, b) => Math.min(b, Math.max(a, v));
+const cur = () => RZ.items[RZ.cur] || null;
+$("rzRatio").innerHTML = RATIOS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+
+function ratioWH(it) {
+  let a, b; const v = $("rzRatio").value;
+  if (v === "custom") { a = +$("rzCW").value || 1; b = +$("rzCH").value || 1; } else [a, b] = v.split("x").map(Number);
+  const s = Math.min(a, b), l = Math.max(a, b); let o = RZ.orient;
+  if (o === "auto") o = it && it.iw > it.ih ? "l" : "p";
+  return o === "l" ? [l, s] : [s, l];
+}
+const unitPx = (unit, dpi) => unit === "cm" ? dpi / 2.54 : unit === "mm" ? dpi / 25.4 : 1;
+function target(it) {
+  const [rw, rh] = ratioWH(it), v = +$("rzVal").value, dpi = +$("rzDpi").value || 300, unit = $("rzUnit").value, side = $("rzSide").value;
+  const px = v * unitPx(unit, dpi);
+  let W, H;
+  if (side === "width") { W = px; H = px * rh / rw; }
+  else if (side === "height") { H = px; W = px * rw / rh; }
+  else { const sh = Math.min(rw, rh), lo = Math.max(rw, rh), k = (side === "short" ? px : px * sh / lo) / sh; W = rw * k; H = rh * k; }
+  W = Math.round(W); H = Math.round(H);
+  if (!(v > 0) || W < 1 || H < 1) return { ok: false, err: "Type a size bigger than zero." };
+  if (W > MAX_SIDE || H > MAX_SIDE || W * H > MAX_AREA) return { ok: false, err: "That size is too big for the browser. Try a smaller size." };
+  return { ok: true, W, H, dpi };
+}
+/* the part of the original that is inside the frame: x0,y0,cw,ch in original pixels */
+function crop(it) {
+  const [rw, rh] = ratioWH(it), a = rw / rh, border = $("rzBorders").checked, wider = it.iw / it.ih > a;
+  let cw0, ch0;
+  if (!border) { if (wider) { ch0 = it.ih; cw0 = ch0 * a; } else { cw0 = it.iw; ch0 = cw0 / a; } }
+  else { if (wider) { cw0 = it.iw; ch0 = cw0 / a; } else { ch0 = it.ih; cw0 = ch0 * a; } }
+  it.z = cl(it.z, 1, 8);
+  const cw = cw0 / it.z, ch = ch0 / it.z;
+  if (!border) { it.nx = cl(it.nx, cw / 2 / it.iw, 1 - cw / 2 / it.iw); it.ny = cl(it.ny, ch / 2 / it.ih, 1 - ch / 2 / it.ih); }
+  else { it.nx = cl(it.nx, 0, 1); it.ny = cl(it.ny, 0, 1); }
+  return { a, cw, ch, x0: it.nx * it.iw - cw / 2, y0: it.ny * it.ih - ch / 2 };
+}
+
+/* ---------- photos ---------- */
+function thumbOf(src, w, h) {
+  const k = 120 / Math.max(w, h), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height); return c.toDataURL("image/jpeg", .7);
+}
+function addItem(src, name) {
+  const iw = src.naturalWidth || src.width, ih = src.naturalHeight || src.height;
+  RZ.items.push({ name, src, iw, ih, nx: .5, ny: .5, z: 1, thumb: thumbOf(src, iw, ih) });
+  RZ.cur = RZ.items.length - 1; build(); syncSide(); draw();
+}
+function addBlob(blob, name) {
+  return new Promise(res => {
+    const url = URL.createObjectURL(blob), img = new Image();
+    img.onload = () => { addItem(img, name); res(true); };
+    img.onerror = () => { URL.revokeObjectURL(url); toast("“" + name + "” could not be opened as an image."); res(false); };
+    img.src = url;
+  });
+}
+async function addUrl(url) {
+  const isG = /googleusercontent\.com/.test(url), base = url.replace(/=[^\/=?]*$/, ""), tries = isG ? [base + "=d", base + "=s0", url] : [url];
+  for (const u of tries) {
+    try { const r = await fetch(u); if (!r.ok) continue; const b = await r.blob(); if (b.type.startsWith("image/")) return addBlob(b, "photo-" + (RZ.items.length + 1) + ".jpg"); } catch (e) {}
+  }
+  toast("That image could not be read straight from the website. Download it first, then drop the file here.");
+}
+$("rzFile").addEventListener("change", e => { [...e.target.files].forEach(f => addBlob(f, f.name)); e.target.value = ""; });
+window.rzDrop = async e => {
+  e.preventDefault(); const dt = e.dataTransfer, files = [...dt.files].filter(f => f.type.startsWith("image/"));
+  if (files.length) { files.forEach(f => addBlob(f, f.name)); return; }
+  const urls = dropUrls(dt); if (!urls.length) { toast("Nothing to add. Drop image files, or photos from another web page."); return; }
+  toast("Loading…"); for (const u of urls) await addUrl(u); if ($("msg").textContent === "Loading…") toast("");
+};
+window.rzPaste = e => { [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith("image/")).forEach(f => addBlob(f, f.name || "pasted.png")); };
+$("rzLib").onclick = () => {
+  photos.forEach(p => { if (!RZ.items.some(i => i.src === p.img)) addItem(p.img, p.name); });
+};
+window.rzShow = () => { $("rzLibRow").hidden = !photos.length; toast(""); build(); syncSide(); requestAnimationFrame(draw); };
+
+function build() {
+  $("rzThumbs").innerHTML = RZ.items.map((it, i) => `<button class="rz-th" data-i="${i}" aria-pressed="${i === RZ.cur}" title="${esc(it.name)}"><img src="${it.thumb}" alt="${esc(it.name)}"><span class="x" data-x="${i}" title="Remove" aria-label="Remove ${esc(it.name)}">×</span></button>`).join("");
+}
+$("rzThumbs").addEventListener("click", e => {
+  const x = e.target.closest("[data-x]");
+  if (x) { RZ.items.splice(+x.dataset.x, 1); RZ.cur = Math.min(RZ.cur, RZ.items.length - 1); if (RZ.cur < 0 && RZ.items.length) RZ.cur = 0; build(); syncSide(); draw(); return; }
+  const b = e.target.closest("[data-i]"); if (b) { RZ.cur = +b.dataset.i; build(); syncSide(); draw(); }
+});
+
+/* ---------- controls ---------- */
+let prevUnit = "cm";
+function syncSide() {
+  $("rzCustom").hidden = $("rzRatio").value !== "custom";
+  $("rzOrient").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.o === RZ.orient));
+  $("rzQRow").hidden = $("rzFmt").value !== "jpg"; $("rzQv").textContent = $("rzQ").value;
+  const it = cur(), t = target(it), o = $("rzOut");
+  if (!t.ok) { o.className = "rz-out bad"; o.textContent = t.err; return; }
+  o.className = "rz-out";
+  const cm = n => (n / t.dpi * 2.54).toFixed(2).replace(/\.?0+$/, "");
+  o.innerHTML = `<b>${cm(t.W)} × ${cm(t.H)} cm</b> &nbsp;·&nbsp; ${t.W} × ${t.H} px &nbsp;·&nbsp; ${t.dpi} dpi`;
+}
+for (const id of ["rzRatio", "rzCW", "rzCH", "rzSide", "rzVal", "rzDpi", "rzFmt", "rzQ"]) $(id).addEventListener("input", () => { syncSide(); draw(); });
+$("rzUnit").addEventListener("change", () => {
+  const dpi = +$("rzDpi").value || 300, px = (+$("rzVal").value || 0) * unitPx(prevUnit, dpi), u = $("rzUnit").value;
+  $("rzVal").value = +(px / unitPx(u, dpi)).toFixed(u === "px" ? 0 : 2); prevUnit = u; syncSide(); draw();
+});
+$("rzOrient").addEventListener("click", e => { const b = e.target.closest("[data-o]"); if (!b) return; RZ.orient = b.dataset.o; syncSide(); draw(); });
+$("rzBorders").addEventListener("change", () => { const it = cur(); if (it) { it.z = 1; it.nx = it.ny = .5; } draw(); });
+$("rzBg").addEventListener("input", draw);
+$("rzMax").onclick = () => {
+  const it = cur(); if (!it) { toast("Add a photo first."); return; }
+  const c = crop(it); $("rzUnit").value = "px"; prevUnit = "px"; $("rzSide").value = "width"; $("rzVal").value = Math.round(c.cw); syncSide(); draw();
+};
+$("rzZoom").addEventListener("input", () => { const it = cur(); if (!it) return; it.z = $("rzZoom").value / 100; draw(); });
+$("rzCH_").onclick = () => { const it = cur(); if (it) { it.nx = .5; draw(); } };
+$("rzCV_").onclick = () => { const it = cur(); if (it) { it.ny = .5; draw(); } };
+$("rzReset").onclick = () => { const it = cur(); if (it) { it.z = 1; it.nx = it.ny = .5; draw(); } };
+function rotate(dir) {
+  const it = cur(); if (!it) return;
+  const c = document.createElement("canvas"); c.width = it.ih; c.height = it.iw;
+  const x = c.getContext("2d"); x.translate(c.width / 2, c.height / 2); x.rotate(dir * Math.PI / 2); x.drawImage(it.src, -it.iw / 2, -it.ih / 2);
+  it.src = c; [it.iw, it.ih] = [it.ih, it.iw]; it.nx = it.ny = .5; it.z = 1; it.thumb = thumbOf(c, it.iw, it.ih); build(); syncSide(); draw();
+}
+$("rzRotL").onclick = () => rotate(-1); $("rzRotR").onclick = () => rotate(1);
+
+/* ---------- the crop view ---------- */
+const view = $("rzView");
+function layout(it) {
+  const r = view.getBoundingClientRect(), w = Math.max(100, r.width), h = Math.max(100, r.height), c = crop(it), pad = 24;
+  let fw = w - 2 * pad, fh = fw / c.a; if (fh > h - 2 * pad) { fh = h - 2 * pad; fw = fh * c.a; }
+  return { w, h, c, fw, fh, fx: (w - fw) / 2, fy: (h - fh) / 2, k: fw / c.cw };
+}
+function draw() {
+  if (mode !== "resize") return;
+  const ctx = view.getContext("2d"), r = view.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const W = Math.max(100, Math.round(r.width)), H = Math.max(100, Math.round(r.height));
+  if (view.width !== Math.round(W * dpr) || view.height !== Math.round(H * dpr)) { view.width = Math.round(W * dpr); view.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = "#0f1215"; ctx.fillRect(0, 0, W, H);
+  const it = cur(), info = $("rzInfo"), warn = $("rzWarn");
+  if (!it) { ctx.fillStyle = "#9fb0c0"; ctx.font = "15px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.fillText("Add a photo to start", W / 2, H / 2); info.textContent = "Add a photo to start"; warn.textContent = ""; $("rzZoom").value = 100; return; }
+  const L = layout(it), c = L.c;
+  ctx.fillStyle = $("rzBg").value; ctx.fillRect(L.fx, L.fy, L.fw, L.fh);
+  ctx.imageSmoothingQuality = "high"; ctx.drawImage(it.src, L.fx - c.x0 * L.k, L.fy - c.y0 * L.k, it.iw * L.k, it.ih * L.k);
+  ctx.fillStyle = "rgba(8,10,12,.62)"; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(L.fx, L.fy, L.fw, L.fh); ctx.fill("evenodd");
+  ctx.lineWidth = 1; ctx.strokeStyle = "rgba(255,255,255,.3)"; ctx.beginPath();
+  for (let i = 1; i < 3; i++) { ctx.moveTo(L.fx + L.fw * i / 3, L.fy); ctx.lineTo(L.fx + L.fw * i / 3, L.fy + L.fh); ctx.moveTo(L.fx, L.fy + L.fh * i / 3); ctx.lineTo(L.fx + L.fw, L.fy + L.fh * i / 3); }
+  ctx.stroke();
+  const cx = Math.abs(it.nx - .5) < 5e-4, cy = Math.abs(it.ny - .5) < 5e-4;
+  if (cx || cy) { ctx.strokeStyle = "#6aa7dd"; ctx.lineWidth = 2; ctx.beginPath(); if (cx) { ctx.moveTo(L.fx + L.fw / 2, L.fy); ctx.lineTo(L.fx + L.fw / 2, L.fy + L.fh); } if (cy) { ctx.moveTo(L.fx, L.fy + L.fh / 2); ctx.lineTo(L.fx + L.fw, L.fy + L.fh / 2); } ctx.stroke(); }
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.strokeRect(L.fx, L.fy, L.fw, L.fh);
+  $("rzZoom").value = Math.round(it.z * 100);
+  const t = target(it);
+  info.textContent = `${it.name} · original ${it.iw} × ${it.ih} px · crop ${Math.round(c.cw)} × ${Math.round(c.ch)} px` + (cx && cy ? " · centered" : "");
+  const msgs = [];
+  if (t.ok && t.W > c.cw * 1.05) msgs.push(`The crop has ${Math.round(c.cw)} px across but the file is ${t.W} px, so the photo is enlarged ×${(t.W / c.cw).toFixed(1)} and may look soft. Use a smaller size or “Use the full resolution of the crop”.`);
+  if ($("rzBorders").checked && (c.x0 < -1 || c.y0 < -1 || c.x0 + c.cw > it.iw + 1 || c.y0 + c.ch > it.ih + 1)) msgs.push("The border colour fills the empty parts of the frame.");
+  warn.textContent = msgs.join(" ");
+}
+new ResizeObserver(draw).observe(view);
+/* drag to move, two fingers to zoom */
+const ptrs = new Map(); let pinch = null;
+view.addEventListener("pointerdown", e => {
+  if (!cur()) return; view.focus({ preventScroll: true }); view.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, rx: undefined, ry: undefined });
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: cur().z }; }
+});
+view.addEventListener("pointermove", e => {
+  const p = ptrs.get(e.pointerId), it = cur(); if (!p || !it) return;
+  if (ptrs.size === 2 && pinch) { p.x = e.clientX; p.y = e.clientY; const [a, b] = [...ptrs.values()]; it.z = pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d; }
+  else if (ptrs.size === 1) {
+    const L = layout(it);
+    p.rx = (p.rx ?? it.nx) - (e.clientX - p.x) / L.k / it.iw; p.ry = (p.ry ?? it.ny) - (e.clientY - p.y) / L.k / it.ih;
+    p.x = e.clientX; p.y = e.clientY;
+    it.nx = p.rx; it.ny = p.ry; crop(it); p.rx = it.nx; p.ry = it.ny; // the real position, kept within the photo
+    if (Math.abs(it.nx - .5) < .006) it.nx = .5; if (Math.abs(it.ny - .5) < .006) it.ny = .5; // sticks to the middle when close
+  }
+  draw();
+});
+const endPtr = e => { ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = null; };
+view.addEventListener("pointerup", endPtr); view.addEventListener("pointercancel", endPtr);
+view.addEventListener("wheel", e => { const it = cur(); if (!it) return; e.preventDefault(); it.z *= Math.exp(-e.deltaY * .0015); draw(); }, { passive: false });
+view.addEventListener("keydown", e => {
+  const it = cur(); if (!it) return; const c = crop(it), s = (e.shiftKey ? .1 : .01);
+  const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (k) { it.nx += k[0] * c.cw * s / it.iw; it.ny += k[1] * c.ch * s / it.ih; }
+  else if (e.key === "+" || e.key === "=") it.z *= 1.1; else if (e.key === "-") it.z /= 1.1; else return;
+  e.preventDefault(); draw();
+});
+
+/* ---------- export ---------- */
+function renderOut(it) {
+  const t = target(it); if (!t.ok) { toast(t.err); return null; }
+  const c = crop(it), out = document.createElement("canvas"); out.width = t.W; out.height = t.H;
+  const x = out.getContext("2d"); x.imageSmoothingQuality = "high"; x.fillStyle = $("rzBg").value; x.fillRect(0, 0, t.W, t.H);
+  const s = t.W / c.cw, ix0 = Math.max(c.x0, 0), iy0 = Math.max(c.y0, 0), ix1 = Math.min(c.x0 + c.cw, it.iw), iy1 = Math.min(c.y0 + c.ch, it.ih);
+  if (ix1 > ix0 && iy1 > iy0) x.drawImage(it.src, ix0, iy0, ix1 - ix0, iy1 - iy0, (ix0 - c.x0) * s, (iy0 - c.y0) * s, (ix1 - ix0) * s, (iy1 - iy0) * s);
+  return { canvas: out, t };
+}
+const crcT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = crcT[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function setDpi(u, png, dpi) {
+  if (!png) { if (u[2] === 0xFF && u[3] === 0xE0 && u[6] === 0x4A) { u[13] = 1; u[14] = dpi >> 8; u[15] = dpi & 255; u[16] = dpi >> 8; u[17] = dpi & 255; } return u; }
+  const ppm = Math.round(dpi / 0.0254), chunk = new Uint8Array(21), dv = new DataView(chunk.buffer);
+  dv.setUint32(0, 9); chunk.set([0x70, 0x48, 0x59, 0x73], 4); dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1; dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+  const out = new Uint8Array(u.length + 21), at = 33; out.set(u.subarray(0, at)); out.set(chunk, at); out.set(u.subarray(at), at + 21); return out;
+}
+async function makeFile(it) {
+  const r = renderOut(it); if (!r) return null;
+  const png = $("rzFmt").value === "png";
+  const blob = await new Promise(res => r.canvas.toBlob(res, png ? "image/png" : "image/jpeg", +$("rzQ").value / 100));
+  if (!blob) { toast("The browser could not create this file. Try a smaller size."); return null; }
+  const bytes = setDpi(new Uint8Array(await blob.arrayBuffer()), png, r.t.dpi);
+  const ratio = $("rzRatio").value === "custom" ? `${$("rzCW").value}x${$("rzCH").value}` : $("rzRatio").value;
+  const base = it.name.replace(/\.[^.]*$/, "").replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "photo";
+  return { blob: new Blob([bytes], { type: png ? "image/png" : "image/jpeg" }), name: `${base}-${ratio}-${r.t.W}x${r.t.H}.${png ? "png" : "jpg"}` };
+}
+$("rzDl").onclick = async () => { const it = cur(); if (!it) { toast("Add a photo first."); return; } const f = await makeFile(it); if (f) { saveBlob(f.blob, f.name); toast("Saved " + f.name); } };
+$("rzDlAll").onclick = async () => {
+  if (!RZ.items.length) { toast("Add a photo first."); return; }
+  let n = 0; for (const it of RZ.items) { const f = await makeFile(it); if (!f) return; saveBlob(f.blob, f.name); n++; await new Promise(r => setTimeout(r, 400)); }
+  toast("Saved " + n + " file" + (n === 1 ? "" : "s"));
+};
+syncSide();
+})();
 </script>
 </body>
 </html>
