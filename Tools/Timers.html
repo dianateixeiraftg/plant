@@ -76,6 +76,18 @@
   .opt{display:block;margin-top:12px;font-size:.92rem}
   .opt input[type=range]{width:100%;margin-top:6px}
   .opt.check input{margin-right:8px}
+  .set-row{display:grid;grid-template-columns:52px 1fr auto auto auto;grid-gap:6px;align-items:center;margin-bottom:6px}
+  .set-row input[type=text],.add-sec input[type=text],.def-add input[type=text]{width:100%;min-width:0}
+  .ico{text-align:center}
+  .add-sec{display:grid;grid-template-columns:52px 1fr auto;grid-gap:6px;align-items:center;margin-top:8px}
+  .emoji-chips{margin-top:8px;font-size:1.2rem;line-height:2}
+  .emoji-chips button{padding:2px 7px;border-radius:8px;font-size:1.1rem;margin:0 4px 4px 0}
+  .def-row{display:grid;grid-template-columns:1fr auto;grid-gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 10px;margin-bottom:6px}
+  .def-row small{display:block;color:var(--muted)}
+  .def-add{display:grid;grid-gap:8px;margin-top:10px}
+  .def-add .hms{flex-wrap:wrap}
+  #defMsg{font-size:.85rem;color:var(--muted);margin-left:8px}
+  .fav{font-size:1.05rem}
   .hint{color:var(--muted);font-size:.8rem;margin:10px 0 0}
   select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
 </style>
@@ -92,11 +104,7 @@
         <input type="number" id="nm" min="0" max="59" value="5" aria-label="Minutes"><span>m</span>
         <input type="number" id="ns" min="0" max="59" value="0" aria-label="Seconds"><span>s</span>
       </div>
-      <select id="newSection" aria-label="Section">
-        <option value="kitchen">Kitchen</option>
-        <option value="laundry">Laundry</option>
-        <option value="other">Other timers</option>
-      </select>
+      <select id="newSection" aria-label="Section"></select>
       <button class="primary" id="addBtn">Add timer</button>
     </div>
     <div class="chips" id="chips"></div>
@@ -108,6 +116,30 @@
 <div id="overlay" hidden>
   <div id="panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="panel-head"><h2 id="settingsTitle">⚙ Settings</h2><button type="button" class="icon" id="closeSettings" aria-label="Close settings">✕</button></div>
+
+    <h3>Sections</h3>
+    <div id="secList"></div>
+    <div class="add-sec">
+      <input type="text" id="secIcon" class="ico" maxlength="10" placeholder="🙂" aria-label="Section emoji" autocomplete="off">
+      <input type="text" id="secName" maxlength="30" placeholder="New section name" aria-label="New section name" autocomplete="off">
+      <button type="button" class="primary" id="secAdd">Add</button>
+    </div>
+    <div class="emoji-chips" id="secEmojis" aria-label="Emoji suggestions"></div>
+    <p class="hint">Sections stay until you delete them. “Other timers” is always last. Deleting a section moves its timers to “Other timers”.</p>
+
+    <h3>Default timers</h3>
+    <div id="defList"></div>
+    <div class="def-add">
+      <input type="text" id="defName" maxlength="40" placeholder="Name of the new default timer" aria-label="Default timer name" autocomplete="off">
+      <div class="hms">
+        <input type="number" id="dh" min="0" max="99" value="0" aria-label="Hours"><span>h</span>
+        <input type="number" id="dm" min="0" max="59" value="30" aria-label="Minutes"><span>m</span>
+        <input type="number" id="ds" min="0" max="59" value="0" aria-label="Seconds"><span>s</span>
+        <select id="defSection" aria-label="Section for the default timer"></select>
+      </div>
+      <div><button type="button" class="primary" id="defAdd">Add default timer</button> <button type="button" id="defRestore">↺ Add missing ones to the board</button><span id="defMsg" role="status"></span></div>
+    </div>
+    <p class="hint">A default timer is put on the board straight away. You can also tap ☆ on any timer to save it as a default. If you delete a default timer from the board, “Add missing ones” brings it back.</p>
 
     <h3>Colours</h3>
     <div class="presets" id="presets"></div>
@@ -140,7 +172,8 @@
   var seededLaundry = false;
   var audioCtx = null;
   var alarmTimer = null;
-  var settings = { theme: { on: false, accent: '#3d8b5a', alert: '#d9534f', bg: '#f4f7f2', card: '#ffffff', ink: '#1f2a1f', preset: '' }, sound: 'beep', volume: 70, repeat: true, vibrate: true };
+  var hadDefaults = false;
+  var settings = { sections: [{ id: 'kitchen', icon: '🍳', name: 'Kitchen' }, { id: 'laundry', icon: '🧺', name: 'Laundry' }], defaults: [], theme: { on: false, accent: '#3d8b5a', alert: '#d9534f', bg: '#f4f7f2', card: '#ffffff', ink: '#1f2a1f', preset: '' }, sound: 'beep', volume: 70, repeat: true, vibrate: true };
   var baseTitle = document.title;
 
   /* ---------- storage ---------- */
@@ -156,6 +189,8 @@
       if (d && d.settings) {
         var st = d.settings, k;
         if (st.theme) for (k in st.theme) if (st.theme.hasOwnProperty(k)) settings.theme[k] = st.theme[k];
+        if (Array.isArray(st.sections)) settings.sections = st.sections;
+        if (Array.isArray(st.defaults)) { settings.defaults = st.defaults; hadDefaults = true; }
         if (typeof st.sound === 'string') settings.sound = st.sound;
         if (typeof st.volume === 'number') settings.volume = st.volume;
         if (typeof st.repeat === 'boolean') settings.repeat = st.repeat;
@@ -164,23 +199,33 @@
     } catch(e){}
   }
 
-  /* ---------- pre-filled kitchen timers (added once; editable and deletable) ---------- */
-  function seedKitchen(){
-    [['Soup', 20], ['Rice', 15], ['Oven', 30]].forEach(function(p){
-      var ms = p[1] * 60000;
-      timers.push({ id: uid(), name: p[0], duration: ms, remaining: ms, endAt: null, state: 'idle', section: 'kitchen' });
-    });
-    seeded = true;
+  /* ---------- default timers: always available, editable in Settings ---------- */
+  var SEEDS = [
+    ['kitchen', [['Soup', 20], ['Rice', 15], ['Oven', 30]]],
+    ['laundry', [['Máquina da roupa', 60], ['Máquina da loiça', 120], ['Máquina de secar', 60], ['Tira nódoas', 30]]]
+  ];
+  function makeTimer(d){
+    return { id: uid(), name: d.name, duration: d.duration, remaining: d.duration, endAt: null, state: 'idle', section: d.section, sound: d.sound || '', defId: d.id };
   }
-
-  /* ---------- pre-filled laundry timers (added once; editable and deletable) ---------- */
-  function seedLaundry(){
-    [['Máquina da roupa', 60], ['Máquina da loiça', 120], ['Máquina de secar', 60], ['Tira nódoas', 30]].forEach(function(p){
-      var ms = p[1] * 60000;
-      timers.push({ id: uid(), name: p[0], duration: ms, remaining: ms, endAt: null, state: 'idle', section: 'laundry' });
+  function findDef(id){ for (var i = 0; i < settings.defaults.length; i++) if (settings.defaults[i].id === id) return settings.defaults[i]; return null; }
+  /* first run with this version: the built-in timers become real defaults (linked to the ones already on the board) */
+  function initDefaults(){
+    if (hadDefaults) return;
+    SEEDS.forEach(function(g, gi){
+      var alreadySeeded = gi === 0 ? seeded : seededLaundry;
+      g[1].forEach(function(p){
+        var d = { id: uid(), name: p[0], duration: p[1] * 60000, section: g[0], sound: '' }, linked = null;
+        settings.defaults.push(d);
+        timers.forEach(function(t){ if (!linked && !t.defId && t.name === p[0] && (t.section || 'other') === g[0]) linked = t; });
+        if (linked) linked.defId = d.id; else if (!alreadySeeded) timers.push(makeTimer(d));
+      });
     });
-    seededLaundry = true;
+    seeded = true; seededLaundry = true; hadDefaults = true;
   }
+  function allSections(){ return settings.sections.concat([{ id: 'other', icon: '', name: 'Other timers' }]); }
+  function secTitle(sec){ return (sec.icon ? sec.icon + ' ' : '') + (sec.name || 'Section'); }
+  function sectionKnown(id){ for (var i = 0; i < settings.sections.length; i++) if (settings.sections[i].id === id) return true; return false; }
+  function timerSection(t){ return sectionKnown(t.section) ? t.section : 'other'; }
 
   /* ---------- helpers ---------- */
   function uid(){ return 't' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
@@ -315,7 +360,6 @@
 
   /* ---------- render ---------- */
   var listEl = document.getElementById('list');
-  var SECTIONS = [{ id: 'kitchen', title: '🍳 Kitchen' }, { id: 'laundry', title: '🧺 Laundry' }, { id: 'other', title: 'Other timers' }];
 
   function buildCard(t){
     var card = document.createElement('div');
@@ -330,7 +374,11 @@
     var del = document.createElement('button');
     del.className = 'icon'; del.textContent = '✕'; del.title = 'Delete timer';
     del.setAttribute('data-act', 'delete');
-    top.appendChild(name); top.appendChild(del);
+    var isDef = !!(t.defId && findDef(t.defId));
+    var fav = document.createElement('button');
+    fav.className = 'icon fav'; fav.textContent = isDef ? '★' : '☆'; fav.title = isDef ? 'Default timer (tap to remove from defaults)' : 'Save as a default timer';
+    fav.setAttribute('data-act', 'fav'); fav.setAttribute('aria-label', fav.title); fav.setAttribute('aria-pressed', isDef ? 'true' : 'false');
+    top.appendChild(name); top.appendChild(fav); top.appendChild(del);
     card.appendChild(top);
 
     var time = document.createElement('div'); time.className = 'time'; time.setAttribute('data-time', '');
@@ -373,9 +421,9 @@
 
   function render(){
     listEl.innerHTML = '';
-    SECTIONS.forEach(function(sec){
-      var items = timers.filter(function(t){ return (t.section || 'other') === sec.id; });
-      var h = document.createElement('h2'); h.className = 'section-title'; h.textContent = sec.title;
+    allSections().forEach(function(sec){
+      var items = timers.filter(function(t){ return timerSection(t) === sec.id; });
+      var h = document.createElement('h2'); h.className = 'section-title'; h.textContent = secTitle(sec);
       listEl.appendChild(h);
       var g = document.createElement('div'); g.className = 'grid';
       items.forEach(function(t){ g.appendChild(buildCard(t)); });
@@ -424,6 +472,12 @@
     else if (act === 'reset') reset(t);
     else if (act === 'restart') { reset(t); start(t); }
     else if (act === 'plus') addMinute(t);
+    else if (act === 'fav') {
+      var cur = t.defId ? findDef(t.defId) : null;
+      if (cur) removeDefault(cur.id);
+      else { var nd = { id: uid(), name: t.name || 'Timer', duration: t.duration, section: timerSection(t), sound: t.sound || '' }; settings.defaults.push(nd); t.defId = nd.id; }
+      buildDefaults();
+    }
     else if (act === 'delete') {
       if (!confirm('Delete "' + (t.name || 'this timer') + '"?')) return;
       timers = timers.filter(function(x){ return x.id !== t.id; });
@@ -560,7 +614,7 @@
   }
   function openSettings(){
     lastFocus = document.activeElement; ensureAudio();
-    buildPresets(); syncPickers(); buildSounds();
+    buildSections(); buildDefaults(); defMsg(''); buildPresets(); syncPickers(); buildSounds();
     document.getElementById('vol').value = settings.volume; document.getElementById('volVal').textContent = settings.volume;
     document.getElementById('repeat').checked = settings.repeat; document.getElementById('vibrate').checked = settings.vibrate;
     overlay.hidden = false; document.getElementById('closeSettings').focus();
@@ -577,9 +631,107 @@
   document.getElementById('repeat').addEventListener('change', function(e){ settings.repeat = e.target.checked; save(); syncAlarm(); });
   document.getElementById('vibrate').addEventListener('change', function(e){ settings.vibrate = e.target.checked; save(); if (settings.vibrate) buzz(); });
 
+  /* ----- sections ----- */
+  function fillSectionSelects(){
+    ['newSection', 'defSection'].forEach(function(id){
+      var sel = document.getElementById(id), keep = sel.value;
+      sel.innerHTML = '';
+      allSections().forEach(function(sec){ var o = document.createElement('option'); o.value = sec.id; o.textContent = secTitle(sec); sel.appendChild(o); });
+      if (keep && sectionKnown(keep) || keep === 'other') sel.value = keep;
+    });
+  }
+  function sectionsChanged(){ save(); fillSectionSelects(); render(); buildDefaults(); }
+  function newSecId(){ return 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+  function buildSections(){
+    var box = document.getElementById('secList'); box.innerHTML = '';
+    settings.sections.forEach(function(sec, i){
+      var row = document.createElement('div'); row.className = 'set-row';
+      var ic = document.createElement('input'); ic.type = 'text'; ic.className = 'ico'; ic.maxLength = 10; ic.value = sec.icon || ''; ic.setAttribute('aria-label', 'Emoji of section ' + (sec.name || ''));
+      var nm = document.createElement('input'); nm.type = 'text'; nm.maxLength = 30; nm.value = sec.name || ''; nm.setAttribute('aria-label', 'Section name');
+      function typed(){ sec.icon = ic.value.trim(); sec.name = nm.value; sectionsChanged(); }
+      ic.addEventListener('input', typed); nm.addEventListener('input', typed);
+      var up = document.createElement('button'); up.type = 'button'; up.className = 'icon'; up.textContent = '↑'; up.title = 'Move up'; up.setAttribute('aria-label', 'Move section up'); up.disabled = i === 0;
+      var dn = document.createElement('button'); dn.type = 'button'; dn.className = 'icon'; dn.textContent = '↓'; dn.title = 'Move down'; dn.setAttribute('aria-label', 'Move section down'); dn.disabled = i === settings.sections.length - 1;
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'icon'; del.textContent = '✕'; del.title = 'Delete section'; del.setAttribute('aria-label', 'Delete section');
+      up.addEventListener('click', function(){ settings.sections.splice(i - 1, 0, settings.sections.splice(i, 1)[0]); buildSections(); sectionsChanged(); });
+      dn.addEventListener('click', function(){ settings.sections.splice(i + 1, 0, settings.sections.splice(i, 1)[0]); buildSections(); sectionsChanged(); });
+      del.addEventListener('click', function(){
+        var n = timers.filter(function(t){ return t.section === sec.id; }).length;
+        if (!confirm('Delete the section "' + secTitle(sec) + '"?' + (n ? ' Its ' + n + ' timer' + (n === 1 ? '' : 's') + ' will move to "Other timers".' : ''))) return;
+        timers.forEach(function(t){ if (t.section === sec.id) t.section = 'other'; });
+        settings.defaults.forEach(function(d){ if (d.section === sec.id) d.section = 'other'; });
+        settings.sections.splice(i, 1); buildSections(); sectionsChanged();
+      });
+      row.appendChild(ic); row.appendChild(nm); row.appendChild(up); row.appendChild(dn); row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+  function addSection(){
+    var nameEl = document.getElementById('secName'), iconEl = document.getElementById('secIcon'), name = nameEl.value.trim();
+    if (!name) { nameEl.focus(); return; }
+    if (settings.sections.length >= 12) { alert('That is the maximum number of sections (12).'); return; }
+    settings.sections.push({ id: newSecId(), icon: iconEl.value.trim(), name: name });
+    nameEl.value = ''; iconEl.value = '';
+    buildSections(); sectionsChanged(); nameEl.focus();
+  }
+  document.getElementById('secAdd').addEventListener('click', addSection);
+  document.getElementById('secName').addEventListener('keydown', function(e){ if (e.key === 'Enter') addSection(); });
+  var EMOJIS = ['🍳', '🧺', '🛁', '🧹', '🪴', '🧸', '🚗', '🏠', '🐶', '💊', '📚', '💪', '🍽️', '⏰'];
+  (function(){
+    var box = document.getElementById('secEmojis');
+    EMOJIS.forEach(function(em){
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = em; b.setAttribute('aria-label', 'Use ' + em);
+      b.addEventListener('click', function(){ document.getElementById('secIcon').value = em; document.getElementById('secName').focus(); });
+      box.appendChild(b);
+    });
+  })();
+
+  /* ----- default timers ----- */
+  function buildDefaults(){
+    var box = document.getElementById('defList'); box.innerHTML = '';
+    if (!settings.defaults.length) { var e = document.createElement('p'); e.className = 'hint'; e.textContent = 'No default timers yet.'; box.appendChild(e); }
+    settings.defaults.forEach(function(d){
+      var row = document.createElement('div'); row.className = 'def-row';
+      var txt = document.createElement('div'), sec = null, all = allSections();
+      for (var i = 0; i < all.length; i++) if (all[i].id === d.section) sec = all[i];
+      txt.innerHTML = '<b></b><small></small>';
+      txt.firstChild.textContent = d.name;
+      txt.lastChild.textContent = fmt(d.duration) + ' · ' + secTitle(sec || all[all.length - 1]) + (d.sound ? ' · ' + soundById(d.sound).name : '');
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'icon'; del.textContent = '✕'; del.title = 'Remove from default timers'; del.setAttribute('aria-label', 'Remove ' + d.name + ' from default timers');
+      del.addEventListener('click', function(){ removeDefault(d.id); });
+      row.appendChild(txt); row.appendChild(del); box.appendChild(row);
+    });
+  }
+  function removeDefault(id){
+    settings.defaults = settings.defaults.filter(function(d){ return d.id !== id; });
+    timers.forEach(function(t){ if (t.defId === id) t.defId = null; });
+    save(); render(); buildDefaults();
+  }
+  function defMsg(m){ document.getElementById('defMsg').textContent = m; }
+  function addDefault(){
+    var nameEl = document.getElementById('defName');
+    var ms = totalMs(clampInt(document.getElementById('dh').value, 99), clampInt(document.getElementById('dm').value, 59), clampInt(document.getElementById('ds').value, 59));
+    if (ms <= 0) { document.getElementById('dm').focus(); defMsg('Choose a time longer than zero.'); return; }
+    var name = nameEl.value.trim() || ('Timer ' + counter); if (!nameEl.value.trim()) counter++;
+    var d = { id: uid(), name: name, duration: ms, section: document.getElementById('defSection').value, sound: '' };
+    settings.defaults.push(d); timers.push(makeTimer(d));
+    nameEl.value = ''; save(); render(); buildDefaults(); defMsg('Added to the board.'); nameEl.focus();
+  }
+  document.getElementById('defAdd').addEventListener('click', addDefault);
+  document.getElementById('defName').addEventListener('keydown', function(e){ if (e.key === 'Enter') addDefault(); });
+  document.getElementById('defRestore').addEventListener('click', function(){
+    var n = 0;
+    settings.defaults.forEach(function(d){
+      var has = timers.some(function(t){ return t.defId === d.id; });
+      if (!has) { timers.push(makeTimer(d)); n++; }
+    });
+    if (n) { save(); render(); }
+    defMsg(n ? ('Added ' + n + ' timer' + (n === 1 ? '' : 's') + '.') : 'Everything is already on the board.');
+  });
+
   load();
-  if (!seeded) { seedKitchen(); }
-  if (!seededLaundry) { seedLaundry(); }
+  initDefaults();
+  fillSectionSelects();
   save();
   applyTheme();
   render();
