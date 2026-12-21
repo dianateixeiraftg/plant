@@ -16,6 +16,10 @@ Pick a tool to get started.
     <strong>ℹ️ Nós</strong>
     <span>detalhes</span>
   </a>
+     <a class="tool-btn" href="Tools/thoughts.html">
+    <strong>💭 Thoughts </strong>
+    <span>to read and keep</span>
+  </a>
   <a class="tool-btn" href="Tools/notes.html">
     <strong>📝 Notes</strong>
     <span>Random needs, anywhere, anytime</span>
